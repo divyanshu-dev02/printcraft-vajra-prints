@@ -1,32 +1,39 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useSyncExternalStore } from "react";
+import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/useCartStore";
-import {
-  CreditCard,
-  ShieldCheck,
-  Check,
-  Phone,
-  Mail,
-  MapPin,
-  Lock,
-  Sparkles,
-} from "@/components/ui/icons";
+import { launchRazorpayPayment } from "@/lib/razorpayClient";
+import { CreditCard, ShieldCheck, Check, Lock } from "@/components/ui/icons";
 
-declare global {
-  interface Window {
-    Razorpay?: any;
-  }
-}
+const emptySubscribe = () => () => {};
+
+const CLIENT_RAZORPAY_KEY =
+  process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() || "";
+const HAS_CLIENT_RAZORPAY_KEY = Boolean(
+  CLIENT_RAZORPAY_KEY && !CLIENT_RAZORPAY_KEY.includes("YourTestKeyId")
+);
+const IS_TEST_MODE_KEY = CLIENT_RAZORPAY_KEY.startsWith("rzp_test_");
 
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items, getSubtotal, getTax, getShipping, getTotal, clearCart } = useCartStore();
+  const { items, getSubtotal, getTax, getShipping, getTotal, clearCart } =
+    useCartStore();
 
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
+  );
+
   const [loading, setLoading] = useState(false);
+  const [statusNote, setStatusNote] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [paymentCompleted, setPaymentCompleted] = useState(false);
+  const [pendingOrderNumber, setPendingOrderNumber] = useState<string | null>(
+    null
+  );
 
   // Customer & Shipping state
   const [customerName, setCustomerName] = useState("Karthik Gowda");
@@ -40,18 +47,10 @@ export default function CheckoutPage() {
   const [proofConsent, setProofConsent] = useState(true);
 
   useEffect(() => {
-    setMounted(true);
-
-    // Dynamically load Razorpay SDK
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    document.body.appendChild(script);
-
-    return () => {
-      document.body.removeChild(script);
-    };
-  }, []);
+    if (mounted && items.length === 0 && !paymentCompleted) {
+      router.replace("/cart");
+    }
+  }, [mounted, items.length, paymentCompleted, router]);
 
   if (!mounted) {
     return (
@@ -61,8 +60,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (items.length === 0) {
-    router.replace("/cart");
+  if (items.length === 0 && !paymentCompleted) {
     return null;
   }
 
@@ -72,24 +70,46 @@ export default function CheckoutPage() {
   const total = getTotal();
 
   const handlePayWithRazorpay = async (simulateDirect = false) => {
+    if (loading) return;
+
+    if (!proofConsent) {
+      setErrorMessage(
+        "Please accept the Prepress Sign-Off Agreement before proceeding to payment."
+      );
+      return;
+    }
+
+    const trimmedPostal = postalCode.trim();
+    if (!/^\d{6}$/.test(trimmedPostal)) {
+      setErrorMessage("Please enter a valid 6-digit Indian PIN code.");
+      return;
+    }
+
+    const phoneDigits = customerPhone.replace(/\D/g, "");
+    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+      setErrorMessage("Please enter a valid 10-digit phone number.");
+      return;
+    }
+
     setLoading(true);
     setErrorMessage(null);
+    setStatusNote("Creating order with Razorpay...");
 
     try {
-      // 1. Create order on server
       const res = await fetch("/api/checkout/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          customerName,
-          customerEmail,
-          customerPhone,
+          existingOrderNumber: pendingOrderNumber,
+          customerName: customerName.trim(),
+          customerEmail: customerEmail.trim(),
+          customerPhone: customerPhone.trim(),
           shippingAddress: {
-            line1,
-            line2,
-            city,
+            line1: line1.trim(),
+            line2: line2.trim(),
+            city: city.trim(),
             state,
-            postalCode,
+            postalCode: trimmedPostal,
             country: "India",
           },
           items,
@@ -100,97 +120,90 @@ export default function CheckoutPage() {
         }),
       });
 
-      const data = await res.json();
-      if (!res.ok || !data.success) {
+      const data = (await res.json()) as {
+        success?: boolean;
+        error?: string;
+        orderNumber?: string;
+        razorpayOrderId?: string;
+        amount?: number;
+        currency?: string;
+        keyId?: string;
+        mockMode?: boolean;
+      };
+
+      if (!res.ok || !data.success || !data.orderNumber || !data.razorpayOrderId) {
         throw new Error(data.error || "Failed to initialize order.");
       }
 
-      const { orderNumber, razorpayOrderId } = data;
+      const orderNumber = data.orderNumber;
+      const razorpayOrderId = data.razorpayOrderId;
+      setPendingOrderNumber(orderNumber);
 
-      // 2. If simulated or test mode without popup
-      if (simulateDirect || !window.Razorpay) {
-        const verifyRes = await fetch("/api/checkout/verify-payment", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            orderNumber,
-            razorpayOrderId,
-            razorpayPaymentId: `pay_sim_${Date.now()}`,
-            razorpaySignature: "simulated_success_signature",
-          }),
-        });
-
-        const verifyData = await verifyRes.json();
-        if (verifyData.success) {
-          clearCart();
-          router.push(`/orders/${orderNumber}`);
-          return;
-        }
+      const useMockMode = Boolean(data.mockMode) || (simulateDirect && !HAS_CLIENT_RAZORPAY_KEY);
+      if (!useMockMode) {
+        setStatusNote("Opening Razorpay Checkout...");
       }
 
-      // 3. Launch Official Razorpay Modal
-      const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "rzp_test_YourTestKeyId",
-        amount: data.amount,
-        currency: data.currency,
-        name: "PrintCraft - Vajra Prints",
-        description: `Print Order ${orderNumber} (Vajra Prints)`,
-        image: "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=200&q=80",
-        order_id: razorpayOrderId,
-        prefill: {
-          name: customerName,
-          email: customerEmail,
-          contact: customerPhone,
+      await launchRazorpayPayment({
+        keyId: data.keyId || CLIENT_RAZORPAY_KEY,
+        amount: data.amount ?? Math.round(total * 100),
+        currency: data.currency || "INR",
+        orderNumber,
+        razorpayOrderId,
+        customerName,
+        customerEmail,
+        customerPhone,
+        notes: {
+          city: city.trim(),
+          state,
         },
-        theme: {
-          color: "#12161A",
+        mockMode: useMockMode,
+        onVerifying: () => {
+          setStatusNote("Verifying Razorpay payment signature...");
         },
-        handler: async function (response: any) {
-          try {
-            const verifyRes = await fetch("/api/checkout/verify-payment", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                orderNumber,
-                razorpayOrderId: response.razorpay_order_id,
-                razorpayPaymentId: response.razorpay_payment_id,
-                razorpaySignature: response.razorpay_signature,
-              }),
-            });
-
-            const verifyData = await verifyRes.json();
-            if (verifyData.success) {
-              clearCart();
-              router.push(`/orders/${orderNumber}`);
-            } else {
-              setErrorMessage("Payment verification failed. Please contact atelier desk.");
-            }
-          } catch (err: any) {
-            setErrorMessage(err.message || "Payment verification failed.");
-          }
+        onSuccess: (verifiedOrderNumber) => {
+          setPaymentCompleted(true);
+          setStatusNote("Payment verified! Redirecting to order status...");
+          clearCart();
+          router.push(`/orders/${verifiedOrderNumber}`);
         },
-        modal: {
-          ondismiss: function () {
-            setLoading(false);
-          },
+        onError: (msg) => {
+          setErrorMessage(msg);
+          setStatusNote(null);
+          setLoading(false);
         },
-      };
-
-      const rzp = new window.Razorpay(options);
-      rzp.on("payment.failed", function (resp: any) {
-        setErrorMessage(resp.error?.description || "Payment was declined.");
-        setLoading(false);
+        onDismiss: () => {
+          setStatusNote(null);
+          setErrorMessage(
+            `Payment window closed. Order #${orderNumber} is saved — click Pay when ready to complete payment.`
+          );
+          setLoading(false);
+        },
       });
-      rzp.open();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Checkout process error:", err);
-      setErrorMessage(err.message || "Something went wrong during checkout.");
+      const message =
+        err instanceof Error
+          ? err.message
+          : "Something went wrong during checkout.";
+      setErrorMessage(message);
+      setStatusNote(null);
       setLoading(false);
     }
   };
 
+  const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    void handlePayWithRazorpay(false);
+  };
+
   return (
     <div className="min-h-screen py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <Script
+        src="https://checkout.razorpay.com/v1/checkout.js"
+        strategy="afterInteractive"
+      />
+
       <div className="max-w-3xl mb-10">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#12161A]/5 border border-[#12161A]/10 text-xs font-semibold uppercase tracking-wider text-[#12161A] mb-3">
           <ShieldCheck size={14} className="text-[#D4AF37]" />
@@ -201,7 +214,10 @@ export default function CheckoutPage() {
         </h1>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+      <form
+        onSubmit={handleFormSubmit}
+        className="grid grid-cols-1 lg:grid-cols-12 gap-10"
+      >
         {/* Left Column: Form Details */}
         <div className="lg:col-span-7 space-y-6">
           {/* Customer Contacts */}
@@ -211,23 +227,36 @@ export default function CheckoutPage() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label
+                  htmlFor="checkout-name"
+                  className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1"
+                >
                   Full Name *
                 </label>
                 <input
+                  id="checkout-name"
+                  name="name"
                   type="text"
+                  autoComplete="name"
                   required
+                  minLength={2}
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label
+                  htmlFor="checkout-phone"
+                  className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1"
+                >
                   Phone (for Delivery & Proof WhatsApp) *
                 </label>
                 <input
+                  id="checkout-phone"
+                  name="phone"
                   type="tel"
+                  autoComplete="tel"
                   required
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
@@ -237,11 +266,20 @@ export default function CheckoutPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+              <label
+                htmlFor="checkout-email"
+                className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1"
+              >
                 Email Address (Proof PDF will be delivered here) *
               </label>
               <input
+                id="checkout-email"
+                name="email"
                 type="email"
+                autoComplete="email"
+                autoCorrect="off"
+                autoCapitalize="none"
+                spellCheck={false}
                 required
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
@@ -256,11 +294,17 @@ export default function CheckoutPage() {
               2. Courier Delivery Address (Shiprocket)
             </h2>
             <div>
-              <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+              <label
+                htmlFor="checkout-line1"
+                className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1"
+              >
                 Street Address / Building Name *
               </label>
               <input
+                id="checkout-line1"
+                name="address-line1"
                 type="text"
+                autoComplete="shipping address-line1"
                 required
                 value={line1}
                 onChange={(e) => setLine1(e.target.value)}
@@ -269,11 +313,17 @@ export default function CheckoutPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+              <label
+                htmlFor="checkout-line2"
+                className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1"
+              >
                 Landmark / Area (Optional)
               </label>
               <input
+                id="checkout-line2"
+                name="address-line2"
                 type="text"
+                autoComplete="shipping address-line2"
                 value={line2}
                 onChange={(e) => setLine2(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
@@ -282,11 +332,17 @@ export default function CheckoutPage() {
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label
+                  htmlFor="checkout-city"
+                  className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1"
+                >
                   City *
                 </label>
                 <input
+                  id="checkout-city"
+                  name="city"
                   type="text"
+                  autoComplete="shipping address-level2"
                   required
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
@@ -295,10 +351,16 @@ export default function CheckoutPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label
+                  htmlFor="checkout-state"
+                  className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1"
+                >
                   State *
                 </label>
                 <select
+                  id="checkout-state"
+                  name="state"
+                  autoComplete="shipping address-level1"
                   value={state}
                   onChange={(e) => setState(e.target.value)}
                   className="w-full px-2.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
@@ -317,15 +379,25 @@ export default function CheckoutPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label
+                  htmlFor="checkout-pincode"
+                  className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1"
+                >
                   PIN Code *
                 </label>
                 <input
+                  id="checkout-pincode"
+                  name="postal-code"
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="shipping postal-code"
                   required
                   maxLength={6}
+                  pattern="\d{6}"
                   value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value)}
+                  onChange={(e) =>
+                    setPostalCode(e.target.value.replace(/\D/g, "").slice(0, 6))
+                  }
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7] text-center font-mono"
                 />
               </div>
@@ -334,16 +406,22 @@ export default function CheckoutPage() {
 
           {/* Prepress Proofing Sign-off Acknowledgement */}
           <div className="p-4 rounded-xl bg-amber-50/70 border border-[#D4AF37]/50 space-y-2">
-            <label className="flex items-start gap-3 cursor-pointer">
+            <label
+              htmlFor="checkout-proof-consent"
+              className="flex items-start gap-3 cursor-pointer"
+            >
               <input
+                id="checkout-proof-consent"
+                name="proofConsent"
                 type="checkbox"
                 checked={proofConsent}
                 onChange={(e) => setProofConsent(e.target.checked)}
                 className="mt-0.5 accent-[#12161A]"
               />
               <span className="text-xs text-[#5A5346] leading-relaxed">
-                <strong>Prepress Sign-Off Agreement:</strong> I acknowledge that a master high-res proof
-                with trim crop marks will be sent for my approval prior to running physical press plates.
+                <strong>Prepress Sign-Off Agreement:</strong> I acknowledge that
+                a master high-res proof with trim crop marks will be sent for my
+                approval prior to running physical press plates.
               </span>
             </label>
           </div>
@@ -352,9 +430,16 @@ export default function CheckoutPage() {
         {/* Right Column: Order Summary & Razorpay Trigger */}
         <div className="lg:col-span-5 space-y-6">
           <div className="bg-[#FAF7F0] p-6 sm:p-8 rounded-2xl border border-[#E5DEC9] shadow-md space-y-5">
-            <h2 className="font-serif font-bold text-xl text-[#12161A] border-b border-[#E8E2D5] pb-3">
-              Order Breakdown
-            </h2>
+            <div className="flex items-center justify-between border-b border-[#E8E2D5] pb-3">
+              <h2 className="font-serif font-bold text-xl text-[#12161A]">
+                Order Breakdown
+              </h2>
+              {IS_TEST_MODE_KEY && (
+                <span className="px-2 py-0.5 rounded bg-amber-100 border border-amber-300 text-amber-900 text-[10px] font-semibold">
+                  Razorpay Test Mode
+                </span>
+              )}
+            </div>
 
             <div className="space-y-3 text-xs text-[#5A5346]">
               {items.map((it) => (
@@ -403,9 +488,25 @@ export default function CheckoutPage() {
               </span>
             </div>
 
+            {/* Status Note */}
+            {statusNote && !errorMessage && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="p-3 rounded-lg bg-amber-50 border border-[#D4AF37]/40 text-[#5A5346] text-xs flex items-center gap-2"
+              >
+                <Lock size={14} className="text-[#D4AF37] shrink-0" />
+                <span>{statusNote}</span>
+              </div>
+            )}
+
             {/* Error Message */}
             {errorMessage && (
-              <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs"
+              >
                 {errorMessage}
               </div>
             )}
@@ -413,27 +514,30 @@ export default function CheckoutPage() {
             {/* Razorpay Main CTA */}
             <div className="space-y-2.5 pt-2">
               <button
-                type="button"
-                onClick={() => handlePayWithRazorpay(false)}
+                type="submit"
                 disabled={loading || !proofConsent}
                 className="w-full py-4 px-6 bg-[#12161A] text-[#FDFBF7] font-semibold text-xs uppercase tracking-wider rounded-lg hover:bg-neutral-800 transition shadow-lg flex items-center justify-center gap-2 border border-[#D4AF37]/50 disabled:opacity-50"
               >
                 <CreditCard size={16} className="text-[#D4AF37]" />
                 <span>
-                  {loading ? "Connecting to Razorpay..." : `Pay ₹${total.toLocaleString("en-IN")} via Razorpay`}
+                  {loading
+                    ? statusNote || "Connecting to Razorpay..."
+                    : `Pay ₹${total.toLocaleString("en-IN")} via Razorpay`}
                 </span>
               </button>
 
-              {/* Instant Sandbox Simulation Button for Easy Local Testing */}
-              <button
-                type="button"
-                onClick={() => handlePayWithRazorpay(true)}
-                disabled={loading || !proofConsent}
-                className="w-full py-2.5 px-4 bg-emerald-700 text-white font-semibold text-xs rounded-lg hover:bg-emerald-800 transition flex items-center justify-center gap-2"
-              >
-                <Check size={14} />
-                <span>Simulate Instant UPI / Razorpay Success (Dev Mode)</span>
-              </button>
+              {/* Simulated checkout only shown when no real Razorpay public key is configured */}
+              {!HAS_CLIENT_RAZORPAY_KEY && (
+                <button
+                  type="button"
+                  onClick={() => void handlePayWithRazorpay(true)}
+                  disabled={loading || !proofConsent}
+                  className="w-full py-2.5 px-4 bg-emerald-700 text-white font-semibold text-xs rounded-lg hover:bg-emerald-800 transition flex items-center justify-center gap-2 disabled:opacity-50"
+                >
+                  <Check size={14} />
+                  <span>Simulate Instant UPI / Razorpay Success (Dev Mode)</span>
+                </button>
+              )}
             </div>
 
             {/* Indian Payment Badges */}
@@ -442,15 +546,20 @@ export default function CheckoutPage() {
                 Supported Indian Payment Channels:
               </span>
               <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] text-[#5A5346] font-medium">
-                <span className="px-2 py-0.5 rounded bg-white border border-[#E8E2D5]">UPI (GPay / PhonePe / Paytm)</span>
-                <span className="px-2 py-0.5 rounded bg-white border border-[#E8E2D5]">Debit & Credit Cards</span>
-                <span className="px-2 py-0.5 rounded bg-white border border-[#E8E2D5]">Netbanking (50+ Banks)</span>
+                <span className="px-2 py-0.5 rounded bg-white border border-[#E8E2D5]">
+                  UPI (GPay / PhonePe / Paytm)
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white border border-[#E8E2D5]">
+                  Debit & Credit Cards
+                </span>
+                <span className="px-2 py-0.5 rounded bg-white border border-[#E8E2D5]">
+                  Netbanking (50+ Banks)
+                </span>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </form>
     </div>
   );
 }
-

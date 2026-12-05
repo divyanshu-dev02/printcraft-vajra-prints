@@ -308,6 +308,12 @@ export interface OrderRecord {
   trackingUrl?: string;
   paymentMethod?: string;
   paymentId?: string;
+  paymentStatus?: "PENDING" | "AUTHORIZED" | "CAPTURED" | "FAILED" | "REFUNDED";
+  razorpayOrderId?: string;
+  razorpayPaymentId?: string;
+  razorpaySignature?: string;
+  paymentError?: string;
+  paidAt?: string;
   createdAt: string;
 }
 

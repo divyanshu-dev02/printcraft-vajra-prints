@@ -1,24 +1,80 @@
+import fs from "fs";
+import path from "path";
 import { INITIAL_ORDERS, OrderRecord } from "./mockData";
 
-// Global in-memory cache for orders during dev/runtime
-// Persists orders across API calls in the Node process
-const globalOrders: OrderRecord[] = [...INITIAL_ORDERS];
+const DATA_DIR = path.join(process.cwd(), ".data");
+const ORDERS_FILE = path.join(DATA_DIR, "orders.json");
+
+const globalForOrders = globalThis as typeof globalThis & {
+  __printcraftOrdersCache?: OrderRecord[];
+};
+
+function getSeedOrders(): OrderRecord[] {
+  return INITIAL_ORDERS.map((order) => ({ ...order }));
+}
+
+function writeOrdersFile(orders: OrderRecord[]): void {
+  globalForOrders.__printcraftOrdersCache = orders;
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    const tempFile = `${ORDERS_FILE}.${process.pid}.tmp`;
+    fs.writeFileSync(tempFile, JSON.stringify(orders, null, 2), "utf8");
+    try {
+      fs.renameSync(tempFile, ORDERS_FILE);
+    } catch {
+      fs.writeFileSync(ORDERS_FILE, JSON.stringify(orders, null, 2), "utf8");
+      if (fs.existsSync(tempFile)) {
+        fs.unlinkSync(tempFile);
+      }
+    }
+  } catch (err) {
+    console.warn("Could not persist orders to local store; using in-memory fallback:", err);
+  }
+}
+
+function readOrdersStore(): OrderRecord[] {
+  try {
+    if (fs.existsSync(ORDERS_FILE)) {
+      const raw = fs.readFileSync(ORDERS_FILE, "utf8");
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        globalForOrders.__printcraftOrdersCache = parsed as OrderRecord[];
+        return parsed as OrderRecord[];
+      }
+    }
+  } catch (err) {
+    console.warn("Could not read orders file; falling back to cache/seed:", err);
+    if (globalForOrders.__printcraftOrdersCache) {
+      return globalForOrders.__printcraftOrdersCache;
+    }
+  }
+
+  const seeded = globalForOrders.__printcraftOrdersCache ?? getSeedOrders();
+  writeOrdersFile(seeded);
+  return seeded;
+}
 
 export function getAllOrders(): OrderRecord[] {
-  return globalOrders;
+  return readOrdersStore();
 }
 
 export function getOrderByNumber(orderNumber: string): OrderRecord | undefined {
-  return globalOrders.find((o) => o.orderNumber === orderNumber);
+  return readOrdersStore().find((o) => o.orderNumber === orderNumber);
+}
+
+export function getOrderByRazorpayOrderId(razorpayOrderId: string): OrderRecord | undefined {
+  return readOrdersStore().find((o) => o.razorpayOrderId === razorpayOrderId);
 }
 
 export function saveOrder(order: OrderRecord): OrderRecord {
-  const existingIdx = globalOrders.findIndex((o) => o.orderNumber === order.orderNumber);
+  const orders = readOrdersStore();
+  const existingIdx = orders.findIndex((o) => o.orderNumber === order.orderNumber);
   if (existingIdx >= 0) {
-    globalOrders[existingIdx] = order;
+    orders[existingIdx] = order;
   } else {
-    globalOrders.unshift(order);
+    orders.unshift(order);
   }
+  writeOrdersFile(orders);
   return order;
 }
 
@@ -26,9 +82,15 @@ export function updateOrderStatus(
   orderNumber: string,
   updates: Partial<OrderRecord>
 ): OrderRecord | null {
-  const order = getOrderByNumber(orderNumber);
-  if (!order) return null;
-  Object.assign(order, updates);
-  return order;
-}
+  const orders = readOrdersStore();
+  const existingIdx = orders.findIndex((o) => o.orderNumber === orderNumber);
+  if (existingIdx < 0) return null;
 
+  const updated: OrderRecord = {
+    ...orders[existingIdx],
+    ...updates,
+  };
+  orders[existingIdx] = updated;
+  writeOrdersFile(orders);
+  return updated;
+}
