@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState, use } from "react";
+import React, { useEffect, useState, use, useCallback } from "react";
 import Link from "next/link";
+import Script from "next/script";
 import {
   Check,
   Clock,
-  Printer,
+  CreditCard,
   ShieldCheck,
   Truck,
   ExternalLink,
@@ -14,6 +15,7 @@ import {
   FileCheck,
 } from "@/components/ui/icons";
 import { OrderRecord } from "@/lib/mockData";
+import { launchRazorpayPayment } from "@/lib/razorpayClient";
 
 export default function OrderDetailsPage({
   params,
@@ -23,8 +25,10 @@ export default function OrderDetailsPage({
   const resolvedParams = use(params);
   const [order, setOrder] = useState<OrderRecord | null>(null);
   const [loading, setLoading] = useState(true);
+  const [paying, setPaying] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadOrder = useCallback(() => {
     fetch(`/api/orders/${resolvedParams.orderNumber}`)
       .then((res) => res.json())
       .then((data) => {
@@ -35,6 +39,68 @@ export default function OrderDetailsPage({
       .catch((err) => console.error("Error fetching order:", err))
       .finally(() => setLoading(false));
   }, [resolvedParams.orderNumber]);
+
+  useEffect(() => {
+    loadOrder();
+  }, [loadOrder]);
+
+  const handleCompletePayment = async () => {
+    if (!order || paying) return;
+    setPaying(true);
+    setPaymentError(null);
+
+    try {
+      const res = await fetch("/api/checkout/create-order", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderNumber: order.orderNumber }),
+      });
+
+      const data = (await res.json()) as {
+        success?: boolean;
+        error?: string;
+        orderNumber?: string;
+        razorpayOrderId?: string;
+        amount?: number;
+        currency?: string;
+        keyId?: string;
+        mockMode?: boolean;
+      };
+
+      if (!res.ok || !data.success || !data.orderNumber || !data.razorpayOrderId) {
+        throw new Error(data.error || "Unable to initiate Razorpay payment.");
+      }
+
+      await launchRazorpayPayment({
+        keyId: data.keyId || process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "",
+        amount: data.amount ?? Math.round(order.totalAmount * 100),
+        currency: data.currency || order.currency || "INR",
+        orderNumber: data.orderNumber,
+        razorpayOrderId: data.razorpayOrderId,
+        customerName: order.customerName,
+        customerEmail: order.customerEmail,
+        customerPhone: order.customerPhone,
+        mockMode: Boolean(data.mockMode),
+        onSuccess: () => {
+          setPaying(false);
+          loadOrder();
+        },
+        onError: (msg) => {
+          setPaymentError(msg);
+          setPaying(false);
+          loadOrder();
+        },
+        onDismiss: () => {
+          setPaying(false);
+        },
+      });
+    } catch (err: unknown) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to launch Razorpay checkout.";
+      setPaymentError(msg);
+      setPaying(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -69,17 +135,36 @@ export default function OrderDetailsPage({
   ];
 
   const currentStepIdx = pipelineSteps.findIndex((s) => s.key === order.status);
+  const isPaymentPending =
+    order.status === "PLACED" && order.paymentStatus !== "CAPTURED";
+  const isPaymentFailed =
+    isPaymentPending && order.paymentStatus === "FAILED";
 
   return (
     <div className="min-h-screen py-16 px-4 sm:px-6 lg:px-8 max-w-5xl mx-auto">
+      <Script
+        src="https://checkout.razorpay.com/v1/checkout.js"
+        strategy="afterInteractive"
+      />
       {/* Header Banner */}
       <div className="bg-white p-8 sm:p-10 rounded-2xl border border-[#E8E2D5] shadow-sm mb-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#E8E2D5] pb-6">
           <div>
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold mb-2">
-              <Check size={14} />
-              <span>Order Confirmed & Prepress Queued</span>
-            </div>
+            {isPaymentPending ? (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 text-amber-800 text-xs font-semibold mb-2">
+                <Clock size={14} />
+                <span>
+                  {isPaymentFailed
+                    ? "Payment Attempt Failed — Retry Required"
+                    : "Order Placed • Awaiting Razorpay Payment"}
+                </span>
+              </div>
+            ) : (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold mb-2">
+                <Check size={14} />
+                <span>Order Confirmed & Prepress Queued</span>
+              </div>
+            )}
             <h1 className="text-3xl font-serif font-bold text-[#12161A]">
               Order #{order.orderNumber}
             </h1>
@@ -89,13 +174,46 @@ export default function OrderDetailsPage({
           </div>
 
           <div className="text-left sm:text-right">
-            <span className="text-xs text-[#8C8270] block">Total Amount Paid</span>
+            <span className="text-xs text-[#8C8270] block">
+              {isPaymentPending ? "Total Amount Due" : "Total Amount Paid"}
+            </span>
             <span className="text-3xl font-serif font-bold text-[#12161A]">
               ₹{order.totalAmount.toLocaleString("en-IN")}
             </span>
-            <span className="text-[11px] text-emerald-700 block font-medium">
-              Payment Verified via Razorpay
-            </span>
+            {isPaymentPending ? (
+              <div className="mt-2 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => void handleCompletePayment()}
+                  disabled={paying}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#12161A] text-[#FDFBF7] text-xs font-semibold hover:bg-neutral-800 transition border border-[#D4AF37]/50 disabled:opacity-50"
+                >
+                  <CreditCard size={14} className="text-[#D4AF37]" />
+                  <span>
+                    {paying
+                      ? "Opening Razorpay..."
+                      : `Pay ₹${order.totalAmount.toLocaleString("en-IN")} via Razorpay`}
+                  </span>
+                </button>
+                {(paymentError || order.paymentError) && (
+                  <p className="text-[11px] text-red-700 font-medium">
+                    {paymentError || order.paymentError}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-0.5">
+                <span className="text-[11px] text-emerald-700 inline-flex items-center gap-1 font-medium">
+                  <ShieldCheck size={12} />
+                  <span>{order.paymentMethod || "Payment Verified via Razorpay"}</span>
+                </span>
+                {order.paymentId && (
+                  <span className="text-[10px] font-mono text-[#8C8270] block">
+                    Ref: {order.paymentId}
+                  </span>
+                )}
+              </div>
+            )}
           </div>
         </div>
 
@@ -248,7 +366,7 @@ export default function OrderDetailsPage({
           </div>
 
           <div className="pt-3 border-t border-[#E8E2D5] flex justify-between text-xs font-semibold text-[#12161A]">
-            <span>Net Paid Amount:</span>
+            <span>{isPaymentPending ? "Total Amount Due:" : "Net Paid Amount:"}</span>
             <span className="font-mono font-bold">₹{order.totalAmount.toLocaleString("en-IN")}</span>
           </div>
         </div>
