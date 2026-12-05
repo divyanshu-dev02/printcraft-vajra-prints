@@ -4,22 +4,21 @@ import React, { useState, useEffect, useSyncExternalStore } from "react";
 import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/useCartStore";
+import { useAuthStore } from "@/store/useAuthStore";
 import { launchRazorpayPayment } from "@/lib/razorpayClient";
-import { CreditCard, ShieldCheck, Check, Lock } from "@/components/ui/icons";
+import { CreditCard, ShieldCheck, Lock } from "@/components/ui/icons";
 
 const emptySubscribe = () => () => {};
 
 const CLIENT_RAZORPAY_KEY =
   process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID?.trim() || "";
-const HAS_CLIENT_RAZORPAY_KEY = Boolean(
-  CLIENT_RAZORPAY_KEY && !CLIENT_RAZORPAY_KEY.includes("YourTestKeyId")
-);
 const IS_TEST_MODE_KEY = CLIENT_RAZORPAY_KEY.startsWith("rzp_test_");
 
 export default function CheckoutPage() {
   const router = useRouter();
   const { items, getSubtotal, getTax, getShipping, getTotal, clearCart } =
     useCartStore();
+  const { currentUser } = useAuthStore();
 
   const mounted = useSyncExternalStore(
     emptySubscribe,
@@ -52,6 +51,20 @@ export default function CheckoutPage() {
     }
   }, [mounted, items.length, paymentCompleted, router]);
 
+  // Pre-fill from the logged-in customer (keeps demo defaults otherwise)
+  useEffect(() => {
+    if (currentUser) {
+      setCustomerName(currentUser.fullName);
+      setCustomerEmail(
+        currentUser.email.endsWith("@printcraft.local") ? "" : currentUser.email
+      );
+      setCustomerPhone(currentUser.phone || "");
+      setLine1(currentUser.shippingAddress || "");
+      setCity(currentUser.city || "Bengaluru");
+      setPostalCode(currentUser.pincode || "");
+    }
+  }, [currentUser]);
+
   if (!mounted) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center bg-[#FDFBF7]">
@@ -69,7 +82,7 @@ export default function CheckoutPage() {
   const shipping = getShipping();
   const total = getTotal();
 
-  const handlePayWithRazorpay = async (simulateDirect = false) => {
+  const handlePayWithRazorpay = async () => {
     if (loading) return;
 
     if (!proofConsent) {
@@ -101,6 +114,7 @@ export default function CheckoutPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           existingOrderNumber: pendingOrderNumber,
+          userId: currentUser?.id,
           customerName: customerName.trim(),
           customerEmail: customerEmail.trim(),
           customerPhone: customerPhone.trim(),
@@ -128,7 +142,6 @@ export default function CheckoutPage() {
         amount?: number;
         currency?: string;
         keyId?: string;
-        mockMode?: boolean;
       };
 
       if (!res.ok || !data.success || !data.orderNumber || !data.razorpayOrderId) {
@@ -139,10 +152,7 @@ export default function CheckoutPage() {
       const razorpayOrderId = data.razorpayOrderId;
       setPendingOrderNumber(orderNumber);
 
-      const useMockMode = Boolean(data.mockMode) || (simulateDirect && !HAS_CLIENT_RAZORPAY_KEY);
-      if (!useMockMode) {
-        setStatusNote("Opening Razorpay Checkout...");
-      }
+      setStatusNote("Opening Razorpay Checkout...");
 
       await launchRazorpayPayment({
         keyId: data.keyId || CLIENT_RAZORPAY_KEY,
@@ -157,7 +167,7 @@ export default function CheckoutPage() {
           city: city.trim(),
           state,
         },
-        mockMode: useMockMode,
+        mockMode: false,
         onVerifying: () => {
           setStatusNote("Verifying Razorpay payment signature...");
         },
@@ -194,7 +204,7 @@ export default function CheckoutPage() {
 
   const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    void handlePayWithRazorpay(false);
+    void handlePayWithRazorpay();
   };
 
   return (
@@ -525,19 +535,6 @@ export default function CheckoutPage() {
                     : `Pay ₹${total.toLocaleString("en-IN")} via Razorpay`}
                 </span>
               </button>
-
-              {/* Simulated checkout only shown when no real Razorpay public key is configured */}
-              {!HAS_CLIENT_RAZORPAY_KEY && (
-                <button
-                  type="button"
-                  onClick={() => void handlePayWithRazorpay(true)}
-                  disabled={loading || !proofConsent}
-                  className="w-full py-2.5 px-4 bg-emerald-700 text-white font-semibold text-xs rounded-lg hover:bg-emerald-800 transition flex items-center justify-center gap-2 disabled:opacity-50"
-                >
-                  <Check size={14} />
-                  <span>Simulate Instant UPI / Razorpay Success (Dev Mode)</span>
-                </button>
-              )}
             </div>
 
             {/* Indian Payment Badges */}

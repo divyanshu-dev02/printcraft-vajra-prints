@@ -32,6 +32,7 @@ interface ShippingAddressPayload {
 interface CreateOrderBody {
   orderNumber?: unknown;
   existingOrderNumber?: unknown;
+  userId?: unknown;
   customerName?: unknown;
   customerEmail?: unknown;
   customerPhone?: unknown;
@@ -75,6 +76,11 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+
+    const userId =
+      typeof body.userId === "string" && body.userId.trim()
+        ? body.userId.trim()
+        : undefined;
 
     // Retry payment for an existing unpaid order (e.g. from /orders/[orderNumber])
     const retryOrderNum =
@@ -284,6 +290,7 @@ export async function POST(req: Request) {
     const orderRecord: OrderRecord = {
       id: canReuseExisting ? existingPendingOrder.id : `ord_${Date.now()}`,
       orderNumber,
+      userId,
       customerName,
       customerEmail,
       customerPhone,
@@ -304,9 +311,7 @@ export async function POST(req: Request) {
       status: "PLACED",
       proofStatus: "PENDING",
       courierName: "Shiprocket / BlueDart Air",
-      paymentMethod: razorpayOrder.mockMode
-        ? "Razorpay (Test Simulation)"
-        : "Razorpay (Pending)",
+      paymentMethod: "Razorpay (Pending)",
       paymentStatus: "PENDING",
       razorpayOrderId: razorpayOrder.id,
       paymentError: undefined,

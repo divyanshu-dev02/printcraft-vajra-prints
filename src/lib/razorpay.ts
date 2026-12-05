@@ -100,17 +100,7 @@ export async function createRazorpayOrder(
   }
 
   if (!isConfigured) {
-    return {
-      id: `order_mock_${Date.now()}`,
-      entity: "order",
-      amount: amountInPaise,
-      amount_paid: 0,
-      amount_due: amountInPaise,
-      currency: "INR",
-      receipt: params.orderNumber.slice(0, 40),
-      status: "created",
-      mockMode: true,
-    };
+    throw new Error("Razorpay is not configured. Add RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.");
   }
 
   const sanitizedNotes: Record<string, string> = {
@@ -177,12 +167,7 @@ export function verifyRazorpaySignature(params: {
     return false;
   }
 
-  // Simulated signatures are only accepted when real Razorpay keys are not configured
-  if (!isConfigured) {
-    return params.razorpayOrderId.startsWith("order_mock_");
-  }
-
-  if (params.razorpayOrderId.startsWith("order_mock_")) {
+  if (!isConfigured || params.razorpayOrderId.startsWith("order_mock_")) {
     return false;
   }
 
@@ -216,9 +201,8 @@ export async function fetchAndEnsureCapturedPayment(params: {
 
   if (!isConfigured) {
     return {
-      verified: true,
-      status: "captured",
-      paymentMethodLabel: "Razorpay (Dev Simulation)",
+      verified: false,
+      error: "Razorpay is not configured.",
     };
   }
 

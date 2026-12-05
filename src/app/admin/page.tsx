@@ -33,7 +33,8 @@ export default function AdminDashboardPage() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
-    const authStatus = sessionStorage.getItem("isAdminAuthenticated");
+    // Strictly uses vajra_admin_auth in sessionStorage — 100% independent of useAuthStore
+    const authStatus = sessionStorage.getItem("vajra_admin_auth");
     if (authStatus === "true") {
       setIsAuthenticated(true);
       fetchOrders();
@@ -51,7 +52,8 @@ export default function AdminDashboardPage() {
     const validPass = passwordInput === "vajra2026";
 
     if (validId && validPass) {
-      sessionStorage.setItem("isAdminAuthenticated", "true");
+      // Store strictly under vajra_admin_auth — never touches useAuthStore / customer localStorage
+      sessionStorage.setItem("vajra_admin_auth", "true");
       setIsAuthenticated(true);
       setLoading(true);
       fetchOrders();
@@ -61,7 +63,7 @@ export default function AdminDashboardPage() {
   };
 
   const handleLogout = () => {
-    sessionStorage.removeItem("isAdminAuthenticated");
+    sessionStorage.removeItem("vajra_admin_auth");
     setIsAuthenticated(false);
     setAdminIdInput("");
     setPasswordInput("");

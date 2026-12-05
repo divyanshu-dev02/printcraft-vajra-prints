@@ -39,7 +39,12 @@ export async function POST(req: Request) {
         ? body.razorpaySignature.trim()
         : "";
 
-    const configured = isRazorpayConfigured();
+        if (!isRazorpayConfigured()) {
+      return NextResponse.json(
+        { error: "Razorpay is not configured." },
+        { status: 503 }
+      );
+    }
 
     if (!orderNumber || !razorpayOrderId) {
       return NextResponse.json(
@@ -48,15 +53,15 @@ export async function POST(req: Request) {
       );
     }
 
-    if (configured && (!rawPaymentId || !rawSignature)) {
+    if (!rawPaymentId || !rawSignature) {
       return NextResponse.json(
         { error: "Missing Razorpay payment ID or cryptographic signature." },
         { status: 400 }
       );
     }
 
-    const razorpayPaymentId = rawPaymentId || `pay_sim_${Date.now()}`;
-    const razorpaySignature = rawSignature || "simulated_sig";
+        const razorpayPaymentId = rawPaymentId;
+    const razorpaySignature = rawSignature;
 
     const existingOrder = getOrderByNumber(orderNumber);
     if (!existingOrder) {
