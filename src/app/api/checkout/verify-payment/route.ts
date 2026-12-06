@@ -63,7 +63,7 @@ export async function POST(req: Request) {
         const razorpayPaymentId = rawPaymentId;
     const razorpaySignature = rawSignature;
 
-    const existingOrder = getOrderByNumber(orderNumber);
+    const existingOrder = await getOrderByNumber(orderNumber);
     if (!existingOrder) {
       return NextResponse.json({ error: "Order not found." }, { status: 404 });
     }
@@ -100,7 +100,7 @@ export async function POST(req: Request) {
     });
 
     if (!isSignatureValid) {
-      updateOrderStatus(orderNumber, {
+      await updateOrderStatus(orderNumber, {
         paymentStatus: "FAILED",
         paymentError: "Payment signature verification failed.",
       });
@@ -120,7 +120,7 @@ export async function POST(req: Request) {
     if (!gatewayVerification.verified) {
       const errorMsg =
         gatewayVerification.error || "Payment could not be verified with Razorpay.";
-      updateOrderStatus(orderNumber, {
+      await updateOrderStatus(orderNumber, {
         paymentStatus: "FAILED",
         razorpayPaymentId,
         paymentError: errorMsg,
