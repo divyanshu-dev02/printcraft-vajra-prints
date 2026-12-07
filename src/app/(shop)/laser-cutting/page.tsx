@@ -6,14 +6,11 @@ import {
   UploadCloud,
   Check,
   ShoppingBag,
-  Sparkles,
-  Sliders,
-  AlertCircle,
-  Clock,
   ShieldCheck,
 } from "@/components/ui/icons";
 import { useCartStore } from "@/store/useCartStore";
 import { INITIAL_PRODUCTS } from "@/lib/mockData";
+import { measureLaserSvg } from "@/lib/laser-svg";
 import { calculateProductPrice } from "@/lib/pricing";
 
 interface PresetShape {
@@ -78,6 +75,8 @@ export default function LaserCuttingPage() {
   const [selectedShape, setSelectedShape] = useState<PresetShape>(PRESET_SHAPES[0]);
   const [customFileLoaded, setCustomFileLoaded] = useState(false);
   const [customFileName, setCustomFileName] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const uploadRevision = useRef(0);
   const [activeMaterial, setActiveMaterial] = useState("birch_3mm");
   const [quantity, setQuantity] = useState(1);
   const [laserSpeedSim, setLaserSpeedSim] = useState(true);
@@ -90,14 +89,15 @@ export default function LaserCuttingPage() {
     cutLengthMm: PRESET_SHAPES[0].cutLengthMm,
     pierceCount: PRESET_SHAPES[0].pierceCount,
     svgPath: PRESET_SHAPES[0].svgPath,
+    areaCm2: PRESET_SHAPES[0].widthMm * PRESET_SHAPES[0].heightMm / 100,
+    viewBox: [0, 0, PRESET_SHAPES[0].widthMm, PRESET_SHAPES[0].heightMm],
   });
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const addItemToCart = useCartStore((state) => state.addItem);
 
   const laserProduct =
-    INITIAL_PRODUCTS.find((p) => p.category === "LASER_CUTTING") ||
-    INITIAL_PRODUCTS[4];
+    INITIAL_PRODUCTS.find((p) => p.slug === "laser-engraving-cutting")!;
 
   // Algorithmic dynamic price calculation
   const priceBreakdown = calculateProductPrice({
@@ -117,6 +117,8 @@ export default function LaserCuttingPage() {
 
   // Handle Preset Shape selection
   const handleSelectPreset = (shape: PresetShape) => {
+    uploadRevision.current++;
+    setUploadError("");
     setSelectedShape(shape);
     setCustomFileLoaded(false);
     setCutSpecs({
@@ -125,70 +127,31 @@ export default function LaserCuttingPage() {
       cutLengthMm: shape.cutLengthMm,
       pierceCount: shape.pierceCount,
       svgPath: shape.svgPath,
+      areaCm2: shape.widthMm * shape.heightMm / 100,
+      viewBox: [0, 0, shape.widthMm, shape.heightMm],
     });
   };
 
-  // Handle SVG / DXF File Upload
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
     if (!file) return;
-
-    setCustomFileName(file.name);
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const text = event.target?.result as string;
-      if (file.name.endsWith(".svg")) {
-        // Parse SVG to extract paths and bounding box
-        try {
-          const parser = new DOMParser();
-          const doc = parser.parseFromString(text, "image/svg+xml");
-          const paths = doc.querySelectorAll("path, rect, circle, polygon, line");
-
-          let pathStrings = "";
-          let estimatedLength = 0;
-
-          paths.forEach((node) => {
-            if (node.tagName.toLowerCase() === "path") {
-              const d = node.getAttribute("d") || "";
-              pathStrings += " " + d;
-              estimatedLength += d.length * 2.2; // heuristic for path vector segments
-            } else if (node.tagName.toLowerCase() === "rect") {
-              const w = Number(node.getAttribute("width") || 100);
-              const h = Number(node.getAttribute("height") || 100);
-              estimatedLength += (w + h) * 2;
-            } else if (node.tagName.toLowerCase() === "circle") {
-              const r = Number(node.getAttribute("r") || 50);
-              estimatedLength += 2 * Math.PI * r;
-            }
-          });
-
-          const calculatedCutMm = Math.max(450, Math.round(estimatedLength));
-          const calculatedPierces = Math.max(2, paths.length);
-
-          setCutSpecs({
-            widthMm: 280,
-            heightMm: 200,
-            cutLengthMm: calculatedCutMm,
-            pierceCount: calculatedPierces,
-            svgPath: pathStrings || PRESET_SHAPES[0].svgPath,
-          });
-          setCustomFileLoaded(true);
-        } catch (err) {
-          console.error("SVG parsing error:", err);
-        }
-      } else {
-        // DXF format heuristic
-        setCutSpecs({
-          widthMm: 250,
-          heightMm: 180,
-          cutLengthMm: 1450,
-          pierceCount: 12,
-          svgPath: PRESET_SHAPES[2].svgPath,
-        });
-        setCustomFileLoaded(true);
+    event.target.value = "";
+    const revision = ++uploadRevision.current;
+    setUploadError("");
+    try {
+      if (!/\.svg$/i.test(file.name) || file.size > 2_000_000) {
+        throw new Error("Choose an SVG file under 2 MB.");
       }
-    };
-    reader.readAsText(file);
+      const measured = measureLaserSvg(await file.text());
+      if (revision !== uploadRevision.current) return;
+      setCutSpecs(measured);
+      setCustomFileName(file.name);
+      setCustomFileLoaded(true);
+    } catch (error) {
+      if (revision === uploadRevision.current) {
+        setUploadError(error instanceof Error ? error.message : "Could not read this SVG file.");
+      }
+    }
   };
 
   // Live Laser Toolpath Simulation Animation on Canvas
@@ -200,6 +163,14 @@ export default function LaserCuttingPage() {
 
     let animId: number;
     let step = 0;
+    const path = new Path2D(cutSpecs.svgPath);
+    const [x, y, width, height] = cutSpecs.viewBox;
+    const scale = Math.min((canvas.width - 64) / width, (canvas.height - 64) / height);
+    const previewPath = new Path2D();
+    previewPath.addPath(path, new DOMMatrix([scale, 0, 0, scale,
+      (canvas.width - width * scale) / 2 - x * scale,
+      (canvas.height - height * scale) / 2 - y * scale,
+    ]));
 
     const render = () => {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -233,17 +204,16 @@ export default function LaserCuttingPage() {
 
       // Draw Vector Cut Path
       ctx.save();
-      ctx.translate(canvas.width / 2 - 140, canvas.height / 2 - 100);
-      const path2d = new Path2D(cutSpecs.svgPath);
+
       ctx.strokeStyle = "#38BDF8"; // Cyan laser path
       ctx.lineWidth = 2;
-      ctx.stroke(path2d);
+      ctx.stroke(previewPath);
 
       // Animated glowing laser head beam
       if (laserSpeedSim) {
         step += 0.03;
-        const laserX = 140 + Math.cos(step) * 90;
-        const laserY = 100 + Math.sin(step * 2) * 50;
+        const laserX = canvas.width / 2 + Math.cos(step) * 90;
+        const laserY = canvas.height / 2 + Math.sin(step * 2) * 50;
 
         // Spark / glow gradient
         const grad = ctx.createRadialGradient(laserX, laserY, 1, laserX, laserY, 18);
@@ -265,7 +235,7 @@ export default function LaserCuttingPage() {
       }
       ctx.restore();
 
-      animId = requestAnimationFrame(render);
+      if (laserSpeedSim) animId = requestAnimationFrame(render);
     };
 
     render();
@@ -288,7 +258,8 @@ export default function LaserCuttingPage() {
       },
       laserSpecs: {
         cutLengthMm: cutSpecs.cutLengthMm,
-        areaCm2: Math.round((cutSpecs.widthMm * cutSpecs.heightMm) / 100),
+        areaCm2: cutSpecs.areaCm2,
+        thicknessMm: materials.find((material) => material.id === activeMaterial)?.thicknessMm,
         material: activeMaterial,
       },
     });
@@ -298,10 +269,10 @@ export default function LaserCuttingPage() {
   };
 
   const materials = [
-    { id: "birch_3mm", name: "3mm Baltic Birch Plywood", rateInfo: "Warm laser kerf, organic finish" },
-    { id: "acrylic_5mm", name: "5mm Clear Cast Acrylic", rateInfo: "Flame-polished glass edge" },
-    { id: "acrylic_frosted", name: "3mm Matte Frosted Black Acrylic", rateInfo: "Modern architectural signage" },
-    { id: "brass_sheet", name: "1.5mm Mirror Brass Sheet", rateInfo: "Deep laser cut & gilded shine" },
+    { id: "birch_3mm", thicknessMm: 3, name: "3mm Baltic Birch Plywood", rateInfo: "Warm laser kerf, organic finish" },
+    { id: "acrylic_5mm", thicknessMm: 5, name: "5mm Clear Cast Acrylic", rateInfo: "Flame-polished glass edge" },
+    { id: "acrylic_frosted", thicknessMm: 3, name: "3mm Matte Frosted Black Acrylic", rateInfo: "Modern architectural signage" },
+    { id: "brass_sheet", thicknessMm: 1.5, name: "1.5mm Mirror Brass Sheet", rateInfo: "Deep laser cut & gilded shine" },
   ];
 
   return (
@@ -316,7 +287,7 @@ export default function LaserCuttingPage() {
           Sub-Millimeter Laser Cutting Engine
         </h1>
         <p className="mt-3 text-base text-[#5A5346] leading-relaxed">
-          Upload custom SVG / DXF vector paths or pick signature architectural motifs.
+          Upload custom SVG vector paths or pick signature architectural motifs.
           Our algorithmic pricing engine calculates material area, total cutting length, and piercing
           runtime instantly.
         </p>
@@ -333,14 +304,14 @@ export default function LaserCuttingPage() {
             <label className="flex flex-col items-center justify-center p-6 rounded-xl border-2 border-dashed border-[#DCD5C5] hover:border-[#12161A] bg-[#FAF7F0] cursor-pointer transition text-center">
               <UploadCloud size={28} className="text-[#8C8270] mb-2" />
               <span className="text-xs font-semibold text-[#12161A] block">
-                {customFileLoaded ? customFileName : "Upload SVG or DXF Toolpath"}
+                {customFileLoaded ? customFileName : "Upload SVG Toolpath"}
               </span>
               <span className="text-[11px] text-[#8C8270] mt-1">
                 Auto-extracts vector length & pierce count
               </span>
               <input
                 type="file"
-                accept=".svg,.dxf"
+                accept=".svg,image/svg+xml"
                 onChange={handleFileUpload}
                 className="hidden"
               />
@@ -358,6 +329,7 @@ export default function LaserCuttingPage() {
             <span className="text-xs font-bold uppercase tracking-wider text-[#8C8270] block">
               Option B: Pick Signature Vajra Prints Shapes
             </span>
+            {uploadError && <p role="alert" className="text-xs text-red-700">{uploadError}</p>}
             <div className="space-y-2">
               {PRESET_SHAPES.map((shape) => (
                 <button
@@ -411,6 +383,7 @@ export default function LaserCuttingPage() {
 
             <div className="mt-3 px-2 flex justify-between text-[11px] text-neutral-400 font-mono">
               <span>Path: {cutSpecs.cutLengthMm} mm</span>
+              <span>Stock: {cutSpecs.areaCm2} cm²</span>
               <span>Pierces: {cutSpecs.pierceCount} pts</span>
               <span>Substrate: {cutSpecs.widthMm} x {cutSpecs.heightMm} mm</span>
             </div>

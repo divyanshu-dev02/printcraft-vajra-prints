@@ -149,10 +149,10 @@ export default function Footer() {
             </Link>
           </div>
 
-          {/* Core Engineering Leads */}
+          {/* Project contributors */}
           <div className="pt-6">
             <span className="text-[10px] uppercase tracking-widest text-[#8C8270] font-semibold block mb-4">
-              Platform Architecture & Engineering Team
+              Project Contributors
             </span>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Ilmaan Khan */}
