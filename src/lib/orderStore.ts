@@ -1,8 +1,11 @@
 import { INITIAL_ORDERS, OrderRecord } from "./mockData";
 
-// Global in-memory cache for orders during dev/runtime
-// Persists orders across API calls in the Node process
-const globalOrders: OrderRecord[] = [...INITIAL_ORDERS];
+const shared = globalThis as typeof globalThis & {
+  printcraftDemoOrders?: OrderRecord[];
+  printcraftDemoPaymentOrders?: Map<string, string>;
+};
+const globalOrders = shared.printcraftDemoOrders ??= structuredClone(INITIAL_ORDERS);
+export const paymentOrders = shared.printcraftDemoPaymentOrders ??= new Map<string, string>();
 
 export function getAllOrders(): OrderRecord[] {
   return globalOrders;

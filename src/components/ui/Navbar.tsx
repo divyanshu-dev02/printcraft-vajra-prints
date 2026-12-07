@@ -8,11 +8,7 @@ import {
   Printer,
   ShoppingBag,
   Sparkles,
-  Layers,
-  Box,
-  Scissors,
   Phone,
-  ShieldCheck,
   Lock,
 } from "./icons";
 import { useCartStore } from "@/store/useCartStore";

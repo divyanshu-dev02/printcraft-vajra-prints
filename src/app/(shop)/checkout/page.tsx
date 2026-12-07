@@ -1,18 +1,12 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/useCartStore";
 import { useMounted } from "@/hooks/useMounted";
 import {
-  CreditCard,
   ShieldCheck,
   Check,
-  Phone,
-  Mail,
-  MapPin,
-  Lock,
-  Sparkles,
 } from "@/components/ui/icons";
 
 interface RazorpaySuccessResponse {
@@ -69,34 +63,24 @@ export default function CheckoutPage() {
   const { items, getSubtotal, getTax, getShipping, getTotal, clearCart } = useCartStore();
 
   const mounted = useMounted();
+  const redirectingToOrder = useRef(false);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   // Customer & Shipping state
-  const [customerName, setCustomerName] = useState("Karthik Gowda");
-  const [customerEmail, setCustomerEmail] = useState("karthik.gowda@gmail.com");
-  const [customerPhone, setCustomerPhone] = useState("+91 9945585603");
-  const [line1, setLine1] = useState("#50, Obbaya Lane, Cottonpet 2nd Cross");
-  const [line2, setLine2] = useState("Near Majestic / City Market");
-  const [city, setCity] = useState("Bengaluru");
-  const [state, setState] = useState("Karnataka");
-  const [postalCode, setPostalCode] = useState("560053");
-  const [proofConsent, setProofConsent] = useState(true);
+  const [customerName, setCustomerName] = useState("");
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [customerPhone, setCustomerPhone] = useState("");
+  const [line1, setLine1] = useState("");
+  const [line2, setLine2] = useState("");
+  const [city, setCity] = useState("");
+  const [state, setState] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [proofConsent, setProofConsent] = useState(false);
+  const demoCheckout = process.env.NODE_ENV === "development";
 
   useEffect(() => {
-    // Dynamically load Razorpay SDK
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.async = true;
-    document.body.appendChild(script);
-
-    return () => {
-      script.parentNode?.removeChild(script);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (mounted && items.length === 0) {
+    if (mounted && items.length === 0 && !redirectingToOrder.current) {
       router.replace("/cart");
     }
   }, [mounted, items.length, router]);
@@ -115,8 +99,14 @@ export default function CheckoutPage() {
   const total = getTotal();
 
   const handlePayWithRazorpay = async (simulateDirect = false) => {
-    setLoading(true);
     setErrorMessage(null);
+    if (!customerName.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customerEmail.trim()) ||
+        !/^(?:91)?[6-9]\d{9}$/.test(customerPhone.replace(/[^\d]/g, "")) ||
+        !line1.trim() || !city.trim() || !state.trim() || !/^[1-9]\d{5}$/.test(postalCode)) {
+      setErrorMessage("Enter a name, valid email and Indian mobile number, complete address, and six-digit PIN code.");
+      return;
+    }
+    setLoading(true);
 
     try {
       // 1. Create order on server
@@ -150,10 +140,9 @@ export default function CheckoutPage() {
 
       const { orderNumber, razorpayOrderId } = data;
 
-      const RazorpayCtor = window.Razorpay;
 
       // 2. If simulated or test mode without popup
-      if (simulateDirect || !RazorpayCtor) {
+      if (simulateDirect && data.mockMode) {
         const verifyRes = await fetch("/api/checkout/verify-payment", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -167,20 +156,35 @@ export default function CheckoutPage() {
 
         const verifyData = await verifyRes.json();
         if (verifyData.success) {
+          redirectingToOrder.current = true;
           clearCart();
-          router.push(`/orders/${orderNumber}`);
+          router.replace(`/orders/${orderNumber}`);
           return;
         }
         throw new Error(verifyData.error || "Simulated payment verification failed.");
       }
 
-      if (!RazorpayCtor) {
-        throw new Error("Razorpay checkout SDK is not loaded yet.");
+      if (data.mockMode) throw new Error("Use the simulated checkout button for this demo order.");
+
+      if (!window.Razorpay) {
+        await new Promise<void>((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src = "https://checkout.razorpay.com/v1/checkout.js";
+          script.onload = () => resolve();
+          script.onerror = () => {
+            script.remove();
+            reject(new Error("Could not load Razorpay Checkout."));
+          };
+          document.head.appendChild(script);
+        });
       }
+      const RazorpayCtor = window.Razorpay;
+      const paymentKey = process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID;
+      if (!RazorpayCtor || !paymentKey) throw new Error("Razorpay Checkout is unavailable.");
 
       // 3. Launch Official Razorpay Modal
       const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "rzp_test_YourTestKeyId",
+        key: paymentKey,
         amount: data.amount,
         currency: data.currency,
         name: "PrintCraft - Vajra Prints",
@@ -210,8 +214,9 @@ export default function CheckoutPage() {
 
             const verifyData = await verifyRes.json();
             if (verifyData.success) {
+              redirectingToOrder.current = true;
               clearCart();
-              router.push(`/orders/${orderNumber}`);
+              router.replace(`/orders/${orderNumber}`);
             } else {
               setErrorMessage("Payment verification failed. Please contact atelier desk.");
             }
@@ -261,24 +266,26 @@ export default function CheckoutPage() {
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label htmlFor="checkout-name" className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
                   Full Name *
                 </label>
                 <input
                   type="text"
                   required
+                  id="checkout-name"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label htmlFor="checkout-phone" className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
                   Phone (for Delivery & Proof WhatsApp) *
                 </label>
                 <input
                   type="tel"
                   required
+                  id="checkout-phone"
                   value={customerPhone}
                   onChange={(e) => setCustomerPhone(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
@@ -287,12 +294,13 @@ export default function CheckoutPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+              <label htmlFor="checkout-email" className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
                 Email Address (Proof PDF will be delivered here) *
               </label>
               <input
                 type="email"
                 required
+                id="checkout-email"
                 value={customerEmail}
                 onChange={(e) => setCustomerEmail(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
@@ -306,12 +314,13 @@ export default function CheckoutPage() {
               2. Courier Delivery Address (Shiprocket)
             </h2>
             <div>
-              <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+              <label htmlFor="checkout-address-line1" className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
                 Street Address / Building Name *
               </label>
               <input
                 type="text"
                 required
+                id="checkout-address-line1"
                 value={line1}
                 onChange={(e) => setLine1(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
@@ -319,11 +328,12 @@ export default function CheckoutPage() {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+              <label htmlFor="checkout-address-line2" className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
                 Landmark / Area (Optional)
               </label>
               <input
                 type="text"
+                id="checkout-address-line2"
                 value={line2}
                 onChange={(e) => setLine2(e.target.value)}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
@@ -332,12 +342,13 @@ export default function CheckoutPage() {
 
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label htmlFor="checkout-city" className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
                   City *
                 </label>
                 <input
                   type="text"
                   required
+                  id="checkout-city"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
@@ -345,14 +356,16 @@ export default function CheckoutPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label htmlFor="checkout-state" className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
                   State *
                 </label>
                 <select
+                  id="checkout-state"
                   value={state}
                   onChange={(e) => setState(e.target.value)}
                   className="w-full px-2.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
                 >
+                  <option value="">Select a state</option>
                   <option value="Maharashtra">Maharashtra</option>
                   <option value="Karnataka">Karnataka</option>
                   <option value="Delhi">Delhi NCR</option>
@@ -367,13 +380,14 @@ export default function CheckoutPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
+                <label htmlFor="checkout-postal-code" className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
                   PIN Code *
                 </label>
                 <input
                   type="text"
                   required
                   maxLength={6}
+                  id="checkout-postal-code"
                   value={postalCode}
                   onChange={(e) => setPostalCode(e.target.value)}
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7] text-center font-mono"
@@ -460,21 +474,7 @@ export default function CheckoutPage() {
               </div>
             )}
 
-            {/* Razorpay Main CTA */}
-            <div className="space-y-2.5 pt-2">
-              <button
-                type="button"
-                onClick={() => handlePayWithRazorpay(false)}
-                disabled={loading || !proofConsent}
-                className="w-full py-4 px-6 bg-[#12161A] text-[#FDFBF7] font-semibold text-xs uppercase tracking-wider rounded-lg hover:bg-neutral-800 transition shadow-lg flex items-center justify-center gap-2 border border-[#D4AF37]/50 disabled:opacity-50"
-              >
-                <CreditCard size={16} className="text-[#D4AF37]" />
-                <span>
-                  {loading ? "Connecting to Razorpay..." : `Pay ₹${total.toLocaleString("en-IN")} via Razorpay`}
-                </span>
-              </button>
-
-              {/* Instant Sandbox Simulation Button for Easy Local Testing */}
+            {demoCheckout ? (
               <button
                 type="button"
                 onClick={() => handlePayWithRazorpay(true)}
@@ -484,7 +484,11 @@ export default function CheckoutPage() {
                 <Check size={14} />
                 <span>Simulate Instant UPI / Razorpay Success (Dev Mode)</span>
               </button>
-            </div>
+            ) : (
+              <p role="status" className="text-sm text-[#5A5346]">
+                Online checkout is currently unavailable. Contact Vajra Prints to place an order.
+              </p>
+            )}
 
             {/* Indian Payment Badges */}
             <div className="pt-4 border-t border-[#E8E2D5] text-center space-y-2">

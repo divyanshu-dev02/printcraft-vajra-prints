@@ -1,3 +1,4 @@
+import { isDemoCommerceEnabled } from "./demo-commerce";
 export interface ShipmentParams {
   orderId: string;
   orderNumber: string;
@@ -28,7 +29,7 @@ export async function createShiprocketShipment(params: ShipmentParams) {
   const password = process.env.SHIPROCKET_API_PASSWORD;
 
   // In sandbox or dev mode, return mock courier tracking
-  if (!user || user.includes("vajraprinters3245@gmail.com") || !password || password.includes("your-shiprocket")) {
+  if (isDemoCommerceEnabled()) {
     const courierOptions = ["Blue Dart Express Air", "Delhivery Surface 5kg", "DTDC Premium Priority"];
     const randomCourier = courierOptions[Math.floor(Math.random() * courierOptions.length)];
     const mockAwb = `SR${Math.floor(100000000 + Math.random() * 900000000)}`;
@@ -45,6 +46,7 @@ export async function createShiprocketShipment(params: ShipmentParams) {
     };
   }
 
+  if (!user || !password) return { success: false };
   try {
     // 1. Authenticate with Shiprocket API
     const authRes = await fetch("https://apiv2.shiprocket.in/v1/external/auth/login", {

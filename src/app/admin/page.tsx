@@ -1,54 +1,34 @@
 "use client";
 
-import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
-import { useMounted } from "@/hooks/useMounted";
 import {
   Printer,
-  FileCheck,
-  Truck,
   Check,
-  Clock,
-  ExternalLink,
-  Mail,
   Search,
-  Sparkles,
-  Scissors,
-  Box,
-  Layers,
   Lock,
   ShieldCheck,
 } from "@/components/ui/icons";
 import { OrderRecord } from "@/lib/mockData";
 
-const ADMIN_AUTH_EVENT = "printcraft-admin-auth";
-
-function subscribeAdminAuth(callback: () => void) {
-  window.addEventListener("storage", callback);
-  window.addEventListener(ADMIN_AUTH_EVENT, callback);
-  return () => {
-    window.removeEventListener("storage", callback);
-    window.removeEventListener(ADMIN_AUTH_EVENT, callback);
-  };
-}
-
-function getAdminAuthSnapshot() {
-  return sessionStorage.getItem("isAdminAuthenticated") === "true";
-}
-
 export default function AdminDashboardPage() {
-  const mounted = useMounted();
-  const isAuthenticated = useSyncExternalStore(
-    subscribeAdminAuth,
-    getAdminAuthSnapshot,
-    () => false
-  );
+  const [isAuthenticated, setAuthenticated] = useState<boolean | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/admin/session", { signal: controller.signal })
+      .then((response) => response.json())
+      .then((session) => setAuthenticated(session.authenticated === true))
+      .catch(() => {
+        if (!controller.signal.aborted) setAuthenticated(false);
+      });
+    return () => controller.abort();
+  }, []);
+
   const [adminIdInput, setAdminIdInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [authError, setAuthError] = useState("");
 
   const [orders, setOrders] = useState<OrderRecord[]>([]);
-  const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -61,39 +41,48 @@ export default function AdminDashboardPage() {
           setOrders(data.orders);
         }
       })
-      .catch((err) => console.error("Error loading admin orders:", err))
-      .finally(() => setLoading(false));
+      .catch((err) => console.error("Error loading admin orders:", err));
   }, []);
 
   useEffect(() => {
-    if (mounted && isAuthenticated) {
+    if (isAuthenticated) {
       fetchOrders();
     }
-  }, [mounted, isAuthenticated, fetchOrders]);
+  }, [isAuthenticated, fetchOrders]);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError("");
-
-    const validId = adminIdInput.trim() === "admin" || adminIdInput.trim() === "vajra_admin";
-    const validPass = passwordInput === "vajra2026";
-
-    if (validId && validPass) {
-      sessionStorage.setItem("isAdminAuthenticated", "true");
-      window.dispatchEvent(new Event(ADMIN_AUTH_EVENT));
-      setLoading(true);
-      fetchOrders();
-    } else {
-      setAuthError("Invalid credentials. Please verify Staff Admin ID and password.");
+    try {
+      const response = await fetch("/api/admin/session", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: adminIdInput.trim(), password: passwordInput }),
+      });
+      if (!response.ok) {
+        const data = await response.json();
+        setAuthError(data.error);
+        return;
+      }
+      setAuthenticated(true);
+      setPasswordInput("");
+    } catch {
+      setAuthError("Could not reach the staff sign-in service.");
     }
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("isAdminAuthenticated");
-    window.dispatchEvent(new Event(ADMIN_AUTH_EVENT));
-    setAdminIdInput("");
-    setPasswordInput("");
-    setAuthError("");
+  const handleLogout = async () => {
+    try {
+      const response = await fetch("/api/admin/session", { method: "DELETE" });
+      if (!response.ok) throw new Error("Sign-out failed");
+      setAuthenticated(false);
+      setOrders([]);
+      setAdminIdInput("");
+      setPasswordInput("");
+      setAuthError("");
+    } catch {
+      setToastMessage("Could not sign out. Please try again.");
+    }
   };
 
   const showToast = (msg: string) => {
@@ -152,7 +141,7 @@ export default function AdminDashboardPage() {
   const finishingCount = orders.filter((o) => o.status === "FINISHING").length;
 
   // Loading initial authentication state check
-  if (!mounted) {
+  if (isAuthenticated === null) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FDFBF7]">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#D4AF37]" />
@@ -194,7 +183,7 @@ export default function AdminDashboardPage() {
                 type="text"
                 value={adminIdInput}
                 onChange={(e) => setAdminIdInput(e.target.value)}
-                placeholder="e.g. admin or vajra_admin"
+                placeholder="Staff ID"
                 required
                 className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] bg-[#FDFBF7] text-sm text-[#12161A] focus:outline-none focus:ring-2 focus:ring-[#D4AF37]"
               />

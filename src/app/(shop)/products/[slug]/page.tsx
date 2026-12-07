@@ -2,6 +2,7 @@
 
 import React, { useState, use } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { notFound } from "next/navigation";
 import { INITIAL_PRODUCTS } from "@/lib/mockData";
 import { ATELIER_TEMPLATES } from "@/components/editor/templates";
@@ -11,12 +12,8 @@ import {
   Sparkles,
   Box,
   Scissors,
-  Check,
   ShoppingBag,
   ShieldCheck,
-  Truck,
-  ArrowRight,
-  Sliders,
 } from "@/components/ui/icons";
 
 export default function ProductDetailPage({
@@ -97,7 +94,7 @@ export default function ProductDetailPage({
         {/* Left Column: Image & Prepress Visuals */}
         <div className="lg:col-span-6 space-y-6">
           <div className="aspect-[4/3] rounded-2xl overflow-hidden border border-[#E8E2D5] bg-[#F8F5EE] shadow-md relative">
-            <img
+            <Image fill sizes="(max-width: 1023px) 100vw, 50vw"
               src={product.imageUrl}
               alt={product.name}
               className="w-full h-full object-cover"

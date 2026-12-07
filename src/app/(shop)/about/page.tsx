@@ -1,12 +1,9 @@
 import React from "react";
 import Link from "next/link";
 import {
-  Printer,
   ShieldCheck,
   Sparkles,
   Mail,
-  MapPin,
-  Phone,
   Layers,
   Box,
   Scissors,

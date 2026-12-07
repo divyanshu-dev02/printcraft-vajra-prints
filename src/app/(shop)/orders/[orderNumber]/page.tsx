@@ -4,9 +4,6 @@ import React, { useEffect, useState, use } from "react";
 import Link from "next/link";
 import {
   Check,
-  Clock,
-  Printer,
-  ShieldCheck,
   Truck,
   ExternalLink,
   Sparkles,

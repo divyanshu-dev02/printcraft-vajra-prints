@@ -2,20 +2,17 @@
 
 import React, { useRef, useState, useEffect } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { OrbitControls, ContactShadows, Float } from "@react-three/drei";
+import { OrbitControls, ContactShadows } from "@react-three/drei";
 import * as THREE from "three";
 import { useDesignStore } from "@/store/useDesignStore";
 import { useCartStore } from "@/store/useCartStore";
 import { calculateProductPrice } from "@/lib/pricing";
 import { INITIAL_PRODUCTS } from "@/lib/mockData";
 import {
-  Box as BoxIcon,
   Sparkles,
   ShoppingBag,
   RotateCcw,
   Check,
-  Eye,
-  Sliders,
 } from "@/components/ui/icons";
 import Link from "next/link";
 
@@ -141,7 +138,7 @@ export default function Box3DCustomizer() {
   });
 
   const [presetStyle, setPresetStyle] = useState("noir_gold");
-  const [boardGrade, setBoardGrade] = useState("kappa_1200");
+  const boardGrade = "kappa_1200";
   const [closureType, setClosureType] = useState("magnetic");
   const [orderQuantity, setOrderQuantity] = useState(50);
   const [addedToast, setAddedToast] = useState(false);
@@ -221,7 +218,7 @@ export default function Box3DCustomizer() {
 
         {/* 3D Canvas */}
         <Canvas
-          shadows
+          shadows={{ type: THREE.PCFShadowMap }}
           dpr={[1, 1.5]}
           camera={{ position: [3, 2.5, 3.5], fov: 40 }}
           gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}

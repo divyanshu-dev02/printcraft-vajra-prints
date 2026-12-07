@@ -3,7 +3,6 @@
 import React, { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
 import {
-  Type,
   Image as ImageIcon,
   Square,
   Circle,
@@ -11,19 +10,16 @@ import {
   Trash2,
   ZoomIn,
   ZoomOut,
-  RotateCcw,
   Sparkles,
   Layers,
   Eye,
   Check,
   ShoppingBag,
-  Sliders,
   Box,
 } from "@/components/ui/icons";
 import { ATELIER_TEMPLATES, DesignTemplate } from "./templates";
 import { CATEGORY_DEFAULTS, useDesignStore } from "@/store/useDesignStore";
 import { useCartStore } from "@/store/useCartStore";
-import { generatePrintReadyPdf } from "@/lib/pdfExport";
 
 export default function FabricEditor({
   initialCategory = "VISITING_CARD",
@@ -39,8 +35,43 @@ export default function FabricEditor({
     | "CERTIFICATE";
   initialTemplateId?: string;
 }) {
-  const canvasElRef = useRef<HTMLCanvasElement | null>(null);
+  const canvasHostRef = useRef<HTMLDivElement | null>(null);
   const fabricCanvasRef = useRef<fabric.Canvas | null>(null);
+  const requestedTemplate = useRef(initialTemplateId);
+  const history = useRef<{ entries: string[]; index: number }>({ entries: [], index: -1 });
+  const historyRequest = useRef<AbortController | null>(null);
+  const [historyIndex, setHistoryIndex] = useState({ index: -1, length: 0 });
+
+  const recordHistory = useCallback((canvas: fabric.Canvas) => {
+    if (historyRequest.current) return;
+    const snapshot = JSON.stringify(canvas.toJSON());
+    const { entries, index } = history.current;
+    if (entries[index] === snapshot) return;
+    const next = [...entries.slice(0, index + 1), snapshot].slice(-25);
+    history.current = { entries: next, index: next.length - 1 };
+    setHistoryIndex({ index: next.length - 1, length: next.length });
+  }, []);
+
+  const restoreHistory = async (offset: -1 | 1) => {
+    const canvas = fabricCanvasRef.current;
+    const { entries, index } = history.current;
+    const next = index + offset;
+    if (!canvas || historyRequest.current || !entries[next]) return;
+    const controller = new AbortController();
+    historyRequest.current = controller;
+    try {
+      canvas.discardActiveObject();
+      await canvas.loadFromJSON(entries[next], undefined, { signal: controller.signal });
+      if (controller.signal.aborted) return;
+      history.current.index = next;
+      setHistoryIndex({ index: next, length: entries.length });
+      canvas.requestRenderAll();
+    } catch {
+      if (!controller.signal.aborted) setToastMessage("Could not restore this canvas revision.");
+    } finally {
+      if (historyRequest.current === controller) historyRequest.current = null;
+    }
+  };
 
   const [activeCategory, setActiveCategory] = useState<
     | "VISITING_CARD"
@@ -97,14 +128,14 @@ export default function FabricEditor({
 
   // Initialize Fabric Canvas
   useEffect(() => {
-    if (!canvasElRef.current) return;
+    const host = canvasHostRef.current;
+    if (!host) return;
+    const mount = document.createElement("div");
+    const element = document.createElement("canvas");
+    mount.append(element);
+    host.append(mount);
 
-    // Dispose old canvas if category changes
-    if (fabricCanvasRef.current) {
-      fabricCanvasRef.current.dispose();
-    }
-
-    const canvas = new fabric.Canvas(canvasElRef.current, {
+    const canvas = new fabric.Canvas(element, {
       width: canvasDims.width,
       height: canvasDims.height,
       backgroundColor: "#FDFBF7",
@@ -138,9 +169,9 @@ export default function FabricEditor({
     });
 
     // Load requested template or initial default template for this category
-    const initialTmpl = initialTemplateId
-      ? ATELIER_TEMPLATES.find((t) => t.id === initialTemplateId)
-      : null;
+    const initialTmpl = ATELIER_TEMPLATES.find(
+      (template) => template.id === requestedTemplate.current && template.category === activeCategory
+    );
 
     const targetTemplate = initialTmpl || ATELIER_TEMPLATES.find((t) => t.category === activeCategory);
     if (targetTemplate) {
@@ -161,11 +192,18 @@ export default function FabricEditor({
       canvas.renderAll();
     }
 
+    history.current = { entries: [], index: -1 };
+    recordHistory(canvas);
+    canvas.on("object:modified", () => recordHistory(canvas));
+    canvas.on("text:editing:exited", () => recordHistory(canvas));
     return () => {
-      canvas.dispose();
+      historyRequest.current?.abort();
+      historyRequest.current = null;
+      void canvas.dispose();
+      mount.remove();
       fabricCanvasRef.current = null;
     };
-  }, [activeCategory, initialTemplateId]);
+  }, [activeCategory, canvasDims.width, canvasDims.height, recordHistory]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -209,6 +247,7 @@ export default function FabricEditor({
     canvas.add(text);
     canvas.setActiveObject(text);
     canvas.renderAll();
+    recordHistory(canvas);
     showToast("Text layer added");
   };
 
@@ -258,6 +297,7 @@ export default function FabricEditor({
     }
 
     canvas.renderAll();
+    recordHistory(canvas);
     showToast("Shape layer added");
   };
 
@@ -274,6 +314,7 @@ export default function FabricEditor({
 
       try {
         const img = await fabric.FabricImage.fromURL(dataUrl);
+        if (fabricCanvasRef.current !== canvas) return;
         // Scale down to fit gracefully inside canvas
         const maxWidth = canvas.getWidth() * 0.4;
         if (img.width && img.width > maxWidth) {
@@ -288,6 +329,7 @@ export default function FabricEditor({
         canvas.add(img);
         canvas.setActiveObject(img);
         canvas.renderAll();
+        recordHistory(canvas);
         showToast("Logo / image imported successfully");
       } catch (err) {
         console.error("Error loading image onto canvas:", err);
@@ -304,6 +346,7 @@ export default function FabricEditor({
     canvas.discardActiveObject();
     setSelectedObject(null);
     canvas.renderAll();
+    recordHistory(canvas);
     showToast("Selected layer deleted");
   };
 
@@ -313,13 +356,7 @@ export default function FabricEditor({
     if (!canvas || !selectedObject) return;
     canvas.bringObjectForward(selectedObject);
     canvas.renderAll();
-  };
-
-  const sendBackward = () => {
-    const canvas = fabricCanvasRef.current;
-    if (!canvas || !selectedObject) return;
-    canvas.sendObjectBackwards(selectedObject);
-    canvas.renderAll();
+    recordHistory(canvas);
   };
 
   // Text property updates
@@ -329,6 +366,7 @@ export default function FabricEditor({
     if (!canvas || !selectedObject) return;
     selectedObject.set("fill", color);
     canvas.renderAll();
+    recordHistory(canvas);
   };
 
   const updateFontFamily = (font: string) => {
@@ -337,6 +375,7 @@ export default function FabricEditor({
     if (!canvas || !selectedObject) return;
     selectedObject.set("fontFamily", font);
     canvas.renderAll();
+    recordHistory(canvas);
   };
 
   const updateFontSize = (size: number) => {
@@ -345,6 +384,7 @@ export default function FabricEditor({
     if (!canvas || !selectedObject) return;
     selectedObject.set("fontSize", size);
     canvas.renderAll();
+    recordHistory(canvas);
   };
 
   // Reset to Blank Canvas
@@ -357,6 +397,7 @@ export default function FabricEditor({
     canvas.set("backgroundColor", "#FFFFFF");
     canvas.renderAll();
     setSelectedObject(null);
+    recordHistory(canvas);
     showToast("Clean blank canvas loaded. Default prepress guide margins active.");
   };
 
@@ -364,6 +405,16 @@ export default function FabricEditor({
   const loadTemplate = useCallback((tmpl: DesignTemplate) => {
     const canvas = fabricCanvasRef.current;
     if (!canvas) return;
+
+    if (tmpl.category !== activeCategory) {
+      requestedTemplate.current = tmpl.id;
+      setSelectedObject(null);
+      setZoomLevel(1);
+      setActiveCategory(tmpl.category);
+      setCategory(tmpl.category);
+      showToast(`Loaded template: ${tmpl.name}`);
+      return;
+    }
 
     // Cleanly clear existing objects and reset active state
     canvas.discardActiveObject();
@@ -395,14 +446,10 @@ export default function FabricEditor({
       }
     });
 
-    if (tmpl.category && tmpl.category !== activeCategory) {
-      setActiveCategory(tmpl.category);
-      setCategory(tmpl.category);
-    }
-
     canvas.renderAll();
+    recordHistory(canvas);
     showToast(`Loaded template: ${tmpl.name}`);
-  }, [activeCategory, setCategory]);
+  }, [activeCategory, recordHistory, setCategory]);
 
   // Zoom controls
   const handleZoom = (direction: "in" | "out" | "reset") => {
@@ -428,18 +475,22 @@ export default function FabricEditor({
     showToast("Rendering 300 DPI print-ready PDF with bleed...");
 
     try {
-      // Export high-res canvas at 3x multiplier
-      const dataUrl = canvas.toDataURL({
-        format: "png",
-        multiplier: 3,
-      });
+      const dims = CATEGORY_DEFAULTS[activeCategory];
+      const pixelsPerMm = 300 / 25.4;
+      const multiplier = Math.max(
+        (dims.width + 2 * dims.bleed) * pixelsPerMm / canvas.getWidth(),
+        (dims.height + 2 * dims.bleed) * pixelsPerMm / canvas.getHeight(),
+      );
+      const viewport = canvas.viewportTransform;
+      let dataUrl: string;
+      try {
+        canvas.setViewportTransform([1, 0, 0, 1, 0, 0]);
+        dataUrl = canvas.toDataURL({ format: "png", multiplier });
+      } finally {
+        canvas.setViewportTransform(viewport);
+      }
 
-      const dims = CATEGORY_DEFAULTS[activeCategory] || {
-        width: 89,
-        height: 51,
-        bleed: 3.0,
-      };
-
+      const { generatePrintReadyPdf } = await import("@/lib/pdfExport");
       const pdfBytes = await generatePrintReadyPdf({
         title: `PrintCraft ${activeCategory} - Vajra Prints`,
         categoryName: activeCategory,
@@ -515,12 +566,8 @@ export default function FabricEditor({
     showToast("✓ Custom design added to your cart!");
   };
 
-  const templatesForCategory = ATELIER_TEMPLATES.filter(
-    (t) => t.category === activeCategory
-  );
-
   return (
-    <div className="h-[calc(100vh-120px)] overflow-hidden flex flex-col lg:flex-row bg-[#F5F2EB] border-t border-[#E5DEC9]">
+    <div className="flex flex-col lg:h-[calc(100vh-120px)] lg:overflow-hidden lg:flex-row bg-[#F5F2EB] border-t border-[#E5DEC9]">
       {/* Left Sidebar: Tools & Template Library */}
       <div className="w-full lg:w-88 bg-white border-r border-[#E8E2D5] flex flex-col justify-between overflow-hidden shrink-0">
         {/* Sidebar Tabs: Templates vs Elements */}
@@ -585,9 +632,10 @@ export default function FabricEditor({
             {/* Template Cards Grid with dedicated internal scroll */}
             <div className="flex-1 overflow-y-auto space-y-3 pt-3 pr-1 custom-scrollbar">
               {/* Primary Blank Canvas / Start from Scratch Option */}
-              <div
+              <button
+                type="button"
                 onClick={handleBlankCanvas}
-                className="group p-3 rounded-xl border-2 border-dashed border-[#D4AF37]/60 hover:border-[#D4AF37] bg-amber-50/40 hover:bg-amber-50/80 transition cursor-pointer shadow-sm hover:shadow-md flex items-center gap-3"
+                className="group w-full text-left p-3 rounded-xl border-2 border-dashed border-[#D4AF37]/60 hover:border-[#D4AF37] bg-amber-50/40 hover:bg-amber-50/80 transition cursor-pointer shadow-sm hover:shadow-md flex items-center gap-3"
               >
                 <div className="w-10 h-10 rounded-lg bg-white border border-[#D4AF37]/50 shrink-0 flex items-center justify-center text-[#D4AF37] shadow-sm group-hover:scale-105 transition-transform">
                   <Square size={20} />
@@ -605,15 +653,16 @@ export default function FabricEditor({
                     Fresh white canvas with active 3mm bleed & safe margins
                   </p>
                 </div>
-              </div>
+              </button>
 
               {ATELIER_TEMPLATES.filter(
                 (t) => templateFilter === "ALL" || t.category === templateFilter
               ).map((tmpl) => (
-                <div
+                <button
+                  type="button"
                   key={tmpl.id}
                   onClick={() => loadTemplate(tmpl)}
-                  className="group p-3 rounded-xl border border-[#E8E2D5] hover:border-[#D4AF37] bg-[#FDFBF7] hover:bg-white transition cursor-pointer shadow-sm hover:shadow-md"
+                  className="group block w-full text-left p-3 rounded-xl border border-[#E8E2D5] hover:border-[#D4AF37] bg-[#FDFBF7] hover:bg-white transition cursor-pointer shadow-sm hover:shadow-md"
                 >
                   <div className="flex items-start gap-3">
                     <div
@@ -658,7 +707,7 @@ export default function FabricEditor({
                       </div>
                     </div>
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           </div>
@@ -674,6 +723,9 @@ export default function FabricEditor({
                 value={activeCategory}
                 onChange={(e) => {
                   const newCat = e.target.value as DesignTemplate["category"];
+                  requestedTemplate.current = undefined;
+                  setSelectedObject(null);
+                  setZoomLevel(1);
                   setActiveCategory(newCat);
                   setCategory(newCat);
                 }}
@@ -839,7 +891,9 @@ export default function FabricEditor({
           </div>
 
           {/* Canvas View Tools */}
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={historyIndex.index < 1} onClick={() => void restoreHistory(-1)} className="text-xs disabled:opacity-40">Undo</button>
+            <button type="button" disabled={historyIndex.index >= historyIndex.length - 1} onClick={() => void restoreHistory(1)} className="text-xs disabled:opacity-40">Redo</button>
             <button
               onClick={() => setShowGuides(!showGuides)}
               className={`px-2.5 py-1 text-xs rounded border transition flex items-center gap-1 ${
@@ -891,7 +945,7 @@ export default function FabricEditor({
               height: canvasDims.height,
             }}
           >
-            <canvas ref={canvasElRef} />
+            <div ref={canvasHostRef} />
 
             {/* Inner Safe Margin Overlay Guide */}
             {showGuides && (

@@ -27,7 +27,7 @@ function FloatingEnvelope({
     if (!meshRef.current) return;
     const t = state.clock.getElapsedTime();
     // Subtle breathing float
-    meshRef.current.position.y += Math.sin(t * 1.2 + position[0]) * 0.0015;
+    meshRef.current.position.y = position[1] + Math.sin(t * 1.2 + position[0]) * 0.1;
     meshRef.current.rotation.x += Math.cos(t * 0.8) * 0.0008;
     meshRef.current.rotation.y += Math.sin(t * 0.9) * 0.0008;
   });

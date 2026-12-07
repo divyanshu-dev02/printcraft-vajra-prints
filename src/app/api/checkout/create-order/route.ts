@@ -1,9 +1,14 @@
+import { blockLiveDemoCommerce } from "@/lib/demo-commerce";
 import { NextResponse } from "next/server";
 import { createRazorpayOrder } from "@/lib/razorpay";
-import { saveOrder } from "@/lib/orderStore";
+import { randomUUID } from "node:crypto";
+import { paymentOrders, saveOrder } from "@/lib/orderStore";
 import { OrderRecord } from "@/lib/mockData";
 
 export async function POST(req: Request) {
+  const unavailable = blockLiveDemoCommerce();
+  if (unavailable) return unavailable;
+
   try {
     const body = await req.json();
     const {
@@ -18,16 +23,15 @@ export async function POST(req: Request) {
       totalAmount,
     } = body;
 
-    if (!customerEmail || !customerName || !items || items.length === 0) {
+    if (!customerEmail || !customerName || !customerPhone || !shippingAddress?.line1 ||
+        !Array.isArray(items) || !items.length || typeof totalAmount !== "number" || !Number.isFinite(totalAmount) || totalAmount <= 0) {
       return NextResponse.json(
         { error: "Missing required order parameters." },
         { status: 400 }
       );
     }
 
-    // Generate unique order number (e.g. II-2026-8941)
-    const randomSuffix = Math.floor(1000 + Math.random() * 9000);
-    const orderNumber = `II-2026-${randomSuffix}`;
+    const orderNumber = `VP-${new Date().getUTCFullYear()}-${randomUUID().replaceAll("-", "").slice(0, 18)}`;
 
     // Create Razorpay order
     const razorpayOrder = await createRazorpayOrder({
@@ -80,6 +84,7 @@ export async function POST(req: Request) {
     };
 
     saveOrder(newOrder);
+    paymentOrders.set(orderNumber, razorpayOrder.id);
 
     return NextResponse.json({
       success: true,

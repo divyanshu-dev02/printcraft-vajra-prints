@@ -6,8 +6,6 @@ import {
   Phone,
   Mail,
   Clock,
-  Printer,
-  ShieldCheck,
   Check,
   Sparkles,
   ArrowRight,
@@ -24,16 +22,22 @@ export default function ContactPage() {
   });
 
   const [submitted, setSubmitted] = useState(false);
-  const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-
-    setTimeout(() => {
-      setLoading(false);
-      setSubmitted(true);
-    }, 600);
+    const { name, email, phone, inquiryType, quantity, message } = formData;
+    const subject = "Vajra Prints quote request";
+    const body = [
+      `Name: ${name}`,
+      `Email: ${email}`,
+      `Phone: ${phone}`,
+      `Project: ${inquiryType.replaceAll("_", " ")}`,
+      `Quantity: ${quantity}`,
+      "",
+      message,
+    ].join("\r\n");
+    window.location.href = `mailto:vajraprinters3245@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    setSubmitted(true);
   };
 
   return (
@@ -63,15 +67,14 @@ export default function ContactPage() {
                 <Check size={32} />
               </div>
               <h2 className="text-2xl font-serif font-bold text-[#12161A]">
-                Inquiry Received by Vajra Prints Desk
+                Send your inquiry from your email app
               </h2>
               <p className="text-sm text-[#5A5346] max-w-md mx-auto">
-                Thank you, <strong>{formData.name}</strong>. Gangadhara / Ganesh will review your
-                requirements and connect via <strong>{formData.phone || formData.email}</strong> promptly.
+                Your email draft contains the details you entered. Review the draft and send it to Vajra Prints.
               </p>
               <div className="pt-4">
                 <a
-                  href={`https://wa.me/919945585603?text=Hello%20Vajra%20Prints,%20I%20just%20submitted%20an%20inquiry%20for%20${formData.inquiryType}%20under%20the%20name%20${encodeURIComponent(formData.name)}.`}
+                  href="https://wa.me/919945585603"
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-2 px-5 py-3 rounded-lg bg-[#12161A] text-[#FDFBF7] text-xs uppercase tracking-wider font-semibold hover:bg-neutral-800 transition shadow-md"
@@ -179,17 +182,10 @@ export default function ContactPage() {
 
               <button
                 type="submit"
-                disabled={loading}
                 className="w-full py-3.5 px-6 bg-[#12161A] text-[#FDFBF7] font-semibold text-xs uppercase tracking-wider rounded-lg hover:bg-neutral-800 transition flex items-center justify-center gap-2 shadow-md border border-[#D4AF37]/50"
               >
-                {loading ? (
-                  <span>Sending inquiry to Vajra Prints...</span>
-                ) : (
-                  <>
-                    <Sparkles size={16} className="text-[#D4AF37]" />
-                    <span>Submit Inquiry to Gangadhara / Ganesh</span>
-                  </>
-                )}
+                <Sparkles size={16} className="text-[#D4AF37]" />
+                <span>Open email draft</span>
               </button>
             </form>
           )}

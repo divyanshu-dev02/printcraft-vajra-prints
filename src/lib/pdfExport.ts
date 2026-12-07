@@ -1,4 +1,4 @@
-import { PDFDocument, rgb } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
 export interface PrintPdfExportOptions {
   title: string;
@@ -21,8 +21,8 @@ export async function generatePrintReadyPdf(options: PrintPdfExportOptions): Pro
     widthMm,
     heightMm,
     bleedMm = 3,
+    dpi = 300,
     dataUrl,
-    customerNotes,
   } = options;
 
   // Slug margin around the trim+bleed for crop marks, color bars & job info
@@ -37,7 +37,7 @@ export async function generatePrintReadyPdf(options: PrintPdfExportOptions): Pro
   const pdfDoc = await PDFDocument.create();
   pdfDoc.setTitle(`PrintCraft Print Master - ${title}`);
   pdfDoc.setAuthor("PrintCraft by Vajra Prints");
-  pdfDoc.setCreator("PrintCraft 300DPI Prepress Engine");
+  pdfDoc.setCreator("PrintCraft Prepress Engine");
   pdfDoc.setProducer("pdf-lib print engine");
 
   const page = pdfDoc.addPage([totalWidthPt, totalHeightPt]);
@@ -63,27 +63,18 @@ export async function generatePrintReadyPdf(options: PrintPdfExportOptions): Pro
   const trimWidthPt = widthMm * MM_TO_PT;
   const trimHeightPt = heightMm * MM_TO_PT;
 
-  // Embed the high-res artwork image into the bleed box
-  try {
-    const isJpeg = dataUrl.startsWith("data:image/jpeg") || dataUrl.startsWith("data:image/jpg");
-    const imageBytes = Uint8Array.from(
-      atob(dataUrl.split(",")[1]),
-      (c) => c.charCodeAt(0)
-    );
+  page.setBleedBox(bleedXPt, bleedYPt, bleedWidthPt, bleedHeightPt);
+  page.setTrimBox(trimXPt, trimYPt, trimWidthPt, trimHeightPt);
 
-    const embeddedImage = isJpeg
-      ? await pdfDoc.embedJpg(imageBytes)
-      : await pdfDoc.embedPng(imageBytes);
-
-    page.drawImage(embeddedImage, {
-      x: bleedXPt,
-      y: bleedYPt,
-      width: bleedWidthPt,
-      height: bleedHeightPt,
-    });
-  } catch (err) {
-    console.error("Failed to embed image in PDF:", err);
-  }
+  const isJpeg = /^data:image\/jpe?g;/.test(dataUrl);
+  const imageBytes = Uint8Array.from(atob(dataUrl.split(",")[1]), (character) => character.charCodeAt(0));
+  const artwork = isJpeg ? await pdfDoc.embedJpg(imageBytes) : await pdfDoc.embedPng(imageBytes);
+  page.drawImage(artwork, {
+    x: bleedXPt,
+    y: bleedYPt,
+    width: bleedWidthPt,
+    height: bleedHeightPt,
+  });
 
   // Draw Guillotine Trim Marks / Crop Marks (black hairline)
   const markLengthPt = 8 * MM_TO_PT;
@@ -179,15 +170,20 @@ export async function generatePrintReadyPdf(options: PrintPdfExportOptions): Pro
     });
   });
 
-  // Production metadata text at bottom
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const timestamp = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-  const metaString = `PRINTCRAFT • VAJRA PRINTS BENGALURU | ${categoryName.toUpperCase()} | TRIM: ${widthMm}x${heightMm}mm + ${bleedMm}mm BLEED | 300 DPI CMYK | DATE: ${timestamp}`;
-
-  page.drawText(metaString, {
-    x: trimXPt,
-    y: 4 * MM_TO_PT,
-    size: 7,
-    color: rgb(0.3, 0.3, 0.3),
+  const job = `Vajra Prints | ${categoryName.replaceAll("_", " ")} | ${timestamp}`;
+  const specifications = `Trim ${widthMm} x ${heightMm} mm | ${bleedMm} mm bleed | ${dpi} DPI RGB`;
+  const textWidth = trimWidthPt - 4 * MM_TO_PT;
+  [job, specifications].forEach((line, index) => {
+    const size = Math.min(7, 7 * textWidth / font.widthOfTextAtSize(line, 7));
+    page.drawText(line, {
+      x: trimXPt + (trimWidthPt - font.widthOfTextAtSize(line, size)) / 2,
+      y: (6 - index * 3) * MM_TO_PT,
+      size,
+      font,
+      color: rgb(0.3, 0.3, 0.3),
+    });
   });
 
   return await pdfDoc.save();

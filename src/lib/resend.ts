@@ -1,3 +1,4 @@
+import { isDemoCommerceEnabled } from "./demo-commerce";
 export interface SendProofEmailParams {
   orderNumber: string;
   customerName: string;
@@ -17,12 +18,12 @@ export interface SendOrderConfirmationEmailParams {
 export async function sendOrderConfirmationEmail(params: SendOrderConfirmationEmailParams) {
   const apiKey = process.env.RESEND_API_KEY;
 
-  if (!apiKey || apiKey.includes("123456789")) {
-    console.log("[Resend Dev Mode] Order Confirmation dispatched to:", params.customerEmail, params);
+  if (isDemoCommerceEnabled()) {
     return { success: true, simulated: true };
   }
 
   try {
+    if (!apiKey) return { success: false };
     const { Resend } = await import("resend");
     const resend = new Resend(apiKey);
 
@@ -55,7 +56,7 @@ export async function sendOrderConfirmationEmail(params: SendOrderConfirmationEm
       `,
     });
 
-    return { success: true, data };
+    return { success: !data.error, data };
   } catch (err) {
     console.error("Resend send error:", err);
     return { success: false, error: err };
@@ -65,12 +66,12 @@ export async function sendOrderConfirmationEmail(params: SendOrderConfirmationEm
 export async function sendProofReviewEmail(params: SendProofEmailParams) {
   const apiKey = process.env.RESEND_API_KEY;
 
-  if (!apiKey || apiKey.includes("123456789")) {
-    console.log("[Resend Dev Mode] Proof Review email dispatched to:", params.customerEmail, params);
+  if (isDemoCommerceEnabled()) {
     return { success: true, simulated: true };
   }
 
   try {
+    if (!apiKey) return { success: false };
     const { Resend } = await import("resend");
     const resend = new Resend(apiKey);
 
@@ -103,7 +104,7 @@ export async function sendProofReviewEmail(params: SendProofEmailParams) {
       `,
     });
 
-    return { success: true, data };
+    return { success: !data.error, data };
   } catch (err) {
     console.error("Resend proof email error:", err);
     return { success: false, error: err };

@@ -1,14 +1,24 @@
-import { NextResponse } from "next/server";
+import { hasStaffSession } from "@/lib/staff-session";
+import { blockLiveDemoCommerce } from "@/lib/demo-commerce";
+import { NextResponse, type NextRequest } from "next/server";
 import { getAllOrders, updateOrderStatus } from "@/lib/orderStore";
 import { sendProofReviewEmail } from "@/lib/resend";
 import type { OrderRecord } from "@/lib/mockData";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
+  const unavailable = blockLiveDemoCommerce();
+  if (unavailable) return unavailable;
+  if (!hasStaffSession(req)) return NextResponse.json({ error: "Staff sign-in required." }, { status: 401 });
+
   const orders = getAllOrders();
   return NextResponse.json({ success: true, orders });
 }
 
-export async function PATCH(req: Request) {
+export async function PATCH(req: NextRequest) {
+  const unavailable = blockLiveDemoCommerce();
+  if (unavailable) return unavailable;
+  if (!hasStaffSession(req)) return NextResponse.json({ error: "Staff sign-in required." }, { status: 401 });
+
   try {
     const body = await req.json();
     const { orderNumber, status, proofStatus, proofNotes, trackingNumber, courierName, triggerProofEmail } = body;

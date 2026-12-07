@@ -2,14 +2,12 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import Background3D from "@/components/Background3D";
 import {
-  Printer,
   Sparkles,
-  Layers,
   Box,
   Scissors,
-  ShieldCheck,
   ChevronRight,
   Phone,
   Clock,
@@ -19,7 +17,7 @@ import {
   ArrowRight,
   Sliders,
 } from "@/components/ui/icons";
-import { INITIAL_PRODUCTS, Product } from "@/lib/mockData";
+import { INITIAL_PRODUCTS } from "@/lib/mockData";
 import { calculateProductPrice } from "@/lib/pricing";
 import { useCartStore } from "@/store/useCartStore";
 
@@ -182,7 +180,7 @@ export default function HomePage() {
             {/* Column 1: Product Preview & Specs */}
             <div className="space-y-4">
               <div className="aspect-[4/3] rounded-xl overflow-hidden border border-[#E8E2D5] bg-[#F8F5EE] relative">
-                <img
+                <Image fill sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
                   src={activeProduct.imageUrl}
                   alt={activeProduct.name}
                   className="w-full h-full object-cover"
@@ -357,7 +355,7 @@ export default function HomePage() {
             >
               <div>
                 <div className="aspect-[16/10] overflow-hidden relative group">
-                  <img
+                  <Image fill sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
                     src={prod.imageUrl}
                     alt={prod.name}
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-500"

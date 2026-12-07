@@ -2,10 +2,10 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { INITIAL_PRODUCTS, Product } from "@/lib/mockData";
+import Image from "next/image";
+import { INITIAL_PRODUCTS } from "@/lib/mockData";
 import {
   Sparkles,
-  ChevronRight,
   Box,
   Scissors,
   Check,
@@ -15,6 +15,8 @@ import {
 export default function ProductsCatalogPage() {
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortOrder, setSortOrder] = useState("featured");
+  const query = searchQuery.trim().toLowerCase();
 
   const categories = [
     { label: "All Offerings", value: "ALL" },
@@ -29,9 +31,14 @@ export default function ProductsCatalogPage() {
     const matchesCategory =
       selectedCategory === "ALL" || product.category === selectedCategory;
     const matchesSearch =
-      product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      product.description.toLowerCase().includes(searchQuery.toLowerCase());
+      product.name.toLowerCase().includes(query) ||
+      product.description.toLowerCase().includes(query);
     return matchesCategory && matchesSearch;
+  }).sort((a, b) => {
+    if (sortOrder === "price-low") return a.basePrice - b.basePrice;
+    if (sortOrder === "price-high") return b.basePrice - a.basePrice;
+    if (sortOrder === "name") return a.name.localeCompare(b.name);
+    return 0;
   });
 
   return (
@@ -85,6 +92,17 @@ export default function ProductsCatalogPage() {
             className="w-full pl-10 pr-4 py-2 rounded-full border border-[#DCD5C5] text-xs focus:outline-none focus:border-[#12161A] bg-white"
           />
         </div>
+        <select
+          aria-label="Sort products"
+          value={sortOrder}
+          onChange={(event) => setSortOrder(event.target.value)}
+          className="rounded-full border border-[#DCD5C5] bg-white px-3 py-2 text-xs"
+        >
+          <option value="featured">Featured</option>
+          <option value="price-low">Price: low to high</option>
+          <option value="price-high">Price: high to low</option>
+          <option value="name">Name</option>
+        </select>
       </div>
 
       {/* Products Grid */}
@@ -96,7 +114,7 @@ export default function ProductsCatalogPage() {
           >
             <div>
               <div className="aspect-[16/10] overflow-hidden relative group">
-                <img
+                <Image fill sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
                   src={prod.imageUrl}
                   alt={prod.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"

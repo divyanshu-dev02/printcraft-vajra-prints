@@ -1,17 +1,11 @@
 "use client";
 
-import React, { useEffect, useState, use } from "react";
+import React, { useCallback, useEffect, useState, use } from "react";
 import Link from "next/link";
 import {
   Check,
-  RotateCcw,
-  ShieldCheck,
-  FileCheck,
   ZoomIn,
   ZoomOut,
-  AlertCircle,
-  Sparkles,
-  ArrowRight,
 } from "@/components/ui/icons";
 import { OrderRecord } from "@/lib/mockData";
 
@@ -29,7 +23,7 @@ export default function ProofReviewPage({
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [zoomScale, setZoomScale] = useState(1);
 
-  const fetchOrder = () => {
+  const fetchOrder = useCallback(() => {
     fetch(`/api/orders/${resolvedParams.orderNumber}`)
       .then((res) => res.json())
       .then((data) => {
@@ -39,11 +33,11 @@ export default function ProofReviewPage({
       })
       .catch((err) => console.error("Error fetching order:", err))
       .finally(() => setLoading(false));
-  };
+  }, [resolvedParams.orderNumber]);
 
   useEffect(() => {
     fetchOrder();
-  }, [resolvedParams.orderNumber]);
+  }, [fetchOrder]);
 
   const handleApproveProof = async () => {
     setSubmitting(true);

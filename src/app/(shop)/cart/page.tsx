@@ -2,6 +2,7 @@
 
 import React from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useCartStore } from "@/store/useCartStore";
 import { useMounted } from "@/hooks/useMounted";
 import {
@@ -12,7 +13,6 @@ import {
   ArrowRight,
   ShieldCheck,
   Truck,
-  Sparkles,
 } from "@/components/ui/icons";
 
 export default function CartPage() {
@@ -114,7 +114,7 @@ export default function CartPage() {
             >
               <div className="flex items-center gap-4">
                 <div className="w-24 h-24 rounded-xl overflow-hidden bg-[#F8F5EE] border border-[#E8E2D5] shrink-0 relative">
-                  <img
+                  <Image fill sizes="96px" unoptimized={!item.productImage.startsWith("https://images.unsplash.com/")}
                     src={item.productImage}
                     alt={item.productName}
                     className="w-full h-full object-cover"
@@ -155,6 +155,7 @@ export default function CartPage() {
                 {/* Quantity Controls */}
                 <div className="flex items-center border border-[#DCD5C5] rounded-lg bg-[#FAF7F0]">
                   <button
+                    aria-label="Decrease quantity"
                     onClick={() => updateQuantity(item.id, item.quantity - 10)}
                     disabled={item.quantity <= 1}
                     className="p-2 text-neutral-600 hover:text-black disabled:opacity-30"
@@ -165,6 +166,7 @@ export default function CartPage() {
                     {item.quantity}
                   </span>
                   <button
+                    aria-label="Increase quantity"
                     onClick={() => updateQuantity(item.id, item.quantity + 10)}
                     className="p-2 text-neutral-600 hover:text-black"
                   >

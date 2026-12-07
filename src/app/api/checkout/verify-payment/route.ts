@@ -1,10 +1,14 @@
+import { blockLiveDemoCommerce } from "@/lib/demo-commerce";
 import { NextResponse } from "next/server";
 import { verifyRazorpaySignature } from "@/lib/razorpay";
-import { updateOrderStatus, getOrderByNumber } from "@/lib/orderStore";
+import { getOrderByNumber, paymentOrders, updateOrderStatus } from "@/lib/orderStore";
 import { sendOrderConfirmationEmail } from "@/lib/resend";
 import { createShiprocketShipment } from "@/lib/shiprocket";
 
 export async function POST(req: Request) {
+  const unavailable = blockLiveDemoCommerce();
+  if (unavailable) return unavailable;
+
   try {
     const body = await req.json();
     const {
@@ -14,18 +18,24 @@ export async function POST(req: Request) {
       razorpaySignature,
     } = body;
 
-    if (!orderNumber || !razorpayOrderId) {
+    if (typeof orderNumber !== "string" || typeof razorpayOrderId !== "string" ||
+        typeof razorpayPaymentId !== "string" || typeof razorpaySignature !== "string") {
       return NextResponse.json(
         { error: "Missing required verification parameters." },
         { status: 400 }
       );
     }
 
+    const order = getOrderByNumber(orderNumber);
+    if (!order || paymentOrders.get(orderNumber) !== razorpayOrderId) {
+      return NextResponse.json({ error: "Payment order does not match." }, { status: 400 });
+    }
+
     // Verify cryptographic signature
     const isValid = verifyRazorpaySignature({
       razorpayOrderId,
-      razorpayPaymentId: razorpayPaymentId || `pay_sim_${Date.now()}`,
-      razorpaySignature: razorpaySignature || "simulated_sig",
+      razorpayPaymentId,
+      razorpaySignature,
     });
 
     if (!isValid) {
@@ -35,12 +45,19 @@ export async function POST(req: Request) {
       );
     }
 
-    // Update order status to PAID and pipeline to PROOFING
+    if (order.paymentId === razorpayPaymentId) {
+      return NextResponse.json({ success: true, orderNumber, status: order.status });
+    }
+    if (order.status !== "PLACED") {
+      return NextResponse.json({ error: "Order is no longer awaiting payment." }, { status: 409 });
+    }
+
+    // Advance the local demo order after payment.
     const updatedOrder = updateOrderStatus(orderNumber, {
       status: "PAID",
       proofStatus: "PENDING",
       paymentMethod: "Razorpay (UPI / Cards)",
-      paymentId: razorpayPaymentId || `pay_sim_${Date.now()}`,
+      paymentId: razorpayPaymentId,
     });
 
     if (!updatedOrder) {
