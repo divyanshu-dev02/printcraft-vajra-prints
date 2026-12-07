@@ -25,9 +25,9 @@ PrintCraft is an end-to-end commercial printing web platform designed to streaml
 
 ---
 
-## 👥 Platform Architecture & Engineering Team
+## Contributors
 
-Engineered in collaboration with the Department of Information Science & Engineering, **CMR Institute of Technology, Bengaluru**:
+Project credits for the PrintCraft team at the Department of Information Science & Engineering, **CMR Institute of Technology, Bengaluru**.
 
 - **Ilmaan Khan** (1CR24IS079) — *Lead Architect & Full-Stack Systems* ([ilm2ankhan@gmail.com](mailto:ilm2ankhan@gmail.com))
 - **Manish M** (1CR24IS096) — *UI/UX & Interactive Design Lead* ([manish.ise24@cmrit.ac.in](mailto:manish.ise24@cmrit.ac.in))
