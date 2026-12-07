@@ -20,12 +20,21 @@ const FabricEditor = dynamic(
   }
 );
 
+type EditorCategory =
+  | "VISITING_CARD"
+  | "STICKER"
+  | "BOOK_COVER"
+  | "WEDDING_CARD"
+  | "ENVELOPE"
+  | "NAME_PLATE"
+  | "CERTIFICATE";
+
 function EditorContent() {
   const searchParams = useSearchParams();
-  const categoryParam = searchParams.get("category") as any;
+  const categoryParam = searchParams.get("category") ?? "";
   const templateIdParam = searchParams.get("templateId") || undefined;
 
-  const validCategories = [
+  const validCategories: EditorCategory[] = [
     "VISITING_CARD",
     "STICKER",
     "BOOK_COVER",
@@ -35,8 +44,8 @@ function EditorContent() {
     "CERTIFICATE",
   ];
 
-  const initialCat = validCategories.includes(categoryParam)
-    ? categoryParam
+  const initialCat: EditorCategory = validCategories.includes(categoryParam as EditorCategory)
+    ? (categoryParam as EditorCategory)
     : "VISITING_CARD";
 
   return <FabricEditor initialCategory={initialCat} initialTemplateId={templateIdParam} />;

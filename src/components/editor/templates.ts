@@ -1,3 +1,9 @@
+export interface TemplateCanvasObject {
+  type: "Rect" | "rect" | "Circle" | "circle" | "IText" | "FabricText" | "text";
+  text?: string;
+  [key: string]: unknown;
+}
+
 export interface DesignTemplate {
   id: string;
   name: string;
@@ -5,7 +11,7 @@ export interface DesignTemplate {
   thumbnailColor: string;
   description: string;
   badge?: string;
-  canvasObjects: any[];
+  canvasObjects: TemplateCanvasObject[];
 }
 
 export const ATELIER_TEMPLATES: DesignTemplate[] = [

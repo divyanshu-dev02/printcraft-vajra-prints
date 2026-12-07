@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
 import {
   Type,
@@ -119,8 +119,8 @@ export default function FabricEditor({
       const obj = e.selected?.[0] || null;
       setSelectedObject(obj);
       if (obj && (obj instanceof fabric.IText || obj instanceof fabric.FabricText)) {
-        setFontSize((obj as any).fontSize || 18);
-        setSelectedColor((obj as any).fill || "#12161A");
+        setFontSize(obj.fontSize || 18);
+        setSelectedColor(typeof obj.fill === "string" ? obj.fill : "#12161A");
       }
     });
 
@@ -128,8 +128,8 @@ export default function FabricEditor({
       const obj = e.selected?.[0] || null;
       setSelectedObject(obj);
       if (obj && (obj instanceof fabric.IText || obj instanceof fabric.FabricText)) {
-        setFontSize((obj as any).fontSize || 18);
-        setSelectedColor((obj as any).fill || "#12161A");
+        setFontSize(obj.fontSize || 18);
+        setSelectedColor(typeof obj.fill === "string" ? obj.fill : "#12161A");
       }
     });
 
@@ -144,14 +144,28 @@ export default function FabricEditor({
 
     const targetTemplate = initialTmpl || ATELIER_TEMPLATES.find((t) => t.category === activeCategory);
     if (targetTemplate) {
-      loadTemplate(targetTemplate, canvas);
+      targetTemplate.canvasObjects.forEach((objDef) => {
+        if (!objDef || typeof objDef !== "object") return;
+        let obj: fabric.FabricObject | null = null;
+        const { type, text, ...options } = objDef;
+        if ((type === "Rect" || type === "rect") && typeof options.width === "number" && typeof options.height === "number") {
+          obj = new fabric.Rect(options);
+        } else if ((type === "Circle" || type === "circle") && typeof options.radius === "number" && options.radius > 0) {
+          obj = new fabric.Circle(options);
+        } else if (type === "IText" || type === "FabricText" || type === "text") {
+          obj = new fabric.IText(text || (typeof options.text === "string" ? options.text : "Text"), options);
+        }
+        if (obj) canvas.add(obj);
+      });
+      canvas.set("backgroundColor", targetTemplate.thumbnailColor || "#FDFBF7");
+      canvas.renderAll();
     }
 
     return () => {
       canvas.dispose();
       fabricCanvasRef.current = null;
     };
-  }, [activeCategory]);
+  }, [activeCategory, initialTemplateId]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -321,7 +335,7 @@ export default function FabricEditor({
     setSelectedFont(font);
     const canvas = fabricCanvasRef.current;
     if (!canvas || !selectedObject) return;
-    (selectedObject as any).set("fontFamily", font);
+    selectedObject.set("fontFamily", font);
     canvas.renderAll();
   };
 
@@ -329,7 +343,7 @@ export default function FabricEditor({
     setFontSize(size);
     const canvas = fabricCanvasRef.current;
     if (!canvas || !selectedObject) return;
-    (selectedObject as any).set("fontSize", size);
+    selectedObject.set("fontSize", size);
     canvas.renderAll();
   };
 
@@ -340,23 +354,23 @@ export default function FabricEditor({
 
     canvas.discardActiveObject();
     canvas.clear();
-    canvas.backgroundColor = "#FFFFFF";
+    canvas.set("backgroundColor", "#FFFFFF");
     canvas.renderAll();
     setSelectedObject(null);
     showToast("Clean blank canvas loaded. Default prepress guide margins active.");
   };
 
   // Load a pre-designed template
-  const loadTemplate = (tmpl: DesignTemplate, targetCanvas?: fabric.Canvas) => {
-    const canvas = targetCanvas || fabricCanvasRef.current;
+  const loadTemplate = useCallback((tmpl: DesignTemplate) => {
+    const canvas = fabricCanvasRef.current;
     if (!canvas) return;
 
     // Cleanly clear existing objects and reset active state
     canvas.discardActiveObject();
     canvas.clear();
-    canvas.backgroundColor = tmpl.thumbnailColor || "#FDFBF7";
+    canvas.set("backgroundColor", tmpl.thumbnailColor || "#FDFBF7");
 
-    tmpl.canvasObjects.forEach((objDef: any) => {
+    tmpl.canvasObjects.forEach((objDef) => {
       if (!objDef || typeof objDef !== "object") return;
 
       let obj: fabric.FabricObject | null = null;
@@ -372,7 +386,7 @@ export default function FabricEditor({
           obj = new fabric.Circle(options);
         }
       } else if (type === "IText" || type === "FabricText" || type === "text") {
-        const textContent = text || options.text || "Text";
+        const textContent = text || (typeof options.text === "string" ? options.text : "Text");
         obj = new fabric.IText(textContent, options);
       }
 
@@ -382,13 +396,13 @@ export default function FabricEditor({
     });
 
     if (tmpl.category && tmpl.category !== activeCategory) {
-      setActiveCategory(tmpl.category as any);
-      setCategory(tmpl.category as any);
+      setActiveCategory(tmpl.category);
+      setCategory(tmpl.category);
     }
 
     canvas.renderAll();
     showToast(`Loaded template: ${tmpl.name}`);
-  };
+  }, [activeCategory, setCategory]);
 
   // Zoom controls
   const handleZoom = (direction: "in" | "out" | "reset") => {
@@ -659,7 +673,7 @@ export default function FabricEditor({
               <select
                 value={activeCategory}
                 onChange={(e) => {
-                  const newCat = e.target.value as any;
+                  const newCat = e.target.value as DesignTemplate["category"];
                   setActiveCategory(newCat);
                   setCategory(newCat);
                 }}

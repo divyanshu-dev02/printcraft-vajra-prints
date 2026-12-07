@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React from "react";
 import Link from "next/link";
 import { useCartStore } from "@/store/useCartStore";
+import { useMounted } from "@/hooks/useMounted";
 import {
   ShoppingBag,
   Trash2,
@@ -15,7 +16,7 @@ import {
 } from "@/components/ui/icons";
 
 export default function CartPage() {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const {
     items,
     removeItem,
@@ -25,10 +26,6 @@ export default function CartPage() {
     getShipping,
     getTotal,
   } = useCartStore();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (!mounted) {
     return (

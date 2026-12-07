@@ -39,21 +39,31 @@ function PackagingBoxMesh({
   const materialRef = useRef<THREE.MeshStandardMaterial>(null);
   const [customTexture, setCustomTexture] = useState<THREE.Texture | null>(null);
 
-  // Load custom canvas texture via TextureLoader if available
+  // Load custom canvas texture via TextureLoader if available and dispose on cleanup
   useEffect(() => {
-    if (textureUrl) {
-      const loader = new THREE.TextureLoader();
-      loader.load(textureUrl, (tex) => {
-        tex.wrapS = THREE.RepeatWrapping;
-        tex.wrapT = THREE.RepeatWrapping;
-        tex.colorSpace = THREE.SRGBColorSpace;
-        tex.needsUpdate = true;
-        setCustomTexture(tex);
-      });
-    } else {
-      setCustomTexture(null);
-    }
+    if (!textureUrl) return;
+    let active = true;
+    let loadedTex: THREE.Texture | null = null;
+    const loader = new THREE.TextureLoader();
+    loader.load(textureUrl, (tex) => {
+      if (!active) {
+        tex.dispose();
+        return;
+      }
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.needsUpdate = true;
+      loadedTex = tex;
+      setCustomTexture(tex);
+    });
+    return () => {
+      active = false;
+      loadedTex?.dispose();
+    };
   }, [textureUrl]);
+
+  const activeTexture = textureUrl ? customTexture : null;
 
   // Subtle auto-rotation when idle
   useFrame((state) => {
@@ -86,7 +96,7 @@ function PackagingBoxMesh({
     if (materialRef.current) {
       materialRef.current.needsUpdate = true;
     }
-  }, [baseColor, customTexture, roughness, metalness]);
+  }, [baseColor, activeTexture, roughness, metalness]);
 
   return (
     <group>
@@ -94,8 +104,8 @@ function PackagingBoxMesh({
         <boxGeometry args={[width, height, depth]} />
         <meshStandardMaterial
           ref={materialRef}
-          map={customTexture || undefined}
-          color={customTexture ? "#FFFFFF" : baseColor}
+          map={activeTexture || undefined}
+          color={activeTexture ? "#FFFFFF" : baseColor}
           roughness={roughness}
           metalness={metalness}
         />
@@ -212,8 +222,9 @@ export default function Box3DCustomizer() {
         {/* 3D Canvas */}
         <Canvas
           shadows
+          dpr={[1, 1.5]}
           camera={{ position: [3, 2.5, 3.5], fov: 40 }}
-          gl={{ antialias: true, alpha: true }}
+          gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
           className="w-full h-full cursor-grab active:cursor-grabbing"
         >
           <ambientLight intensity={1.2} />

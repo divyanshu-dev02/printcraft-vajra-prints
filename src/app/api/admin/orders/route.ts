@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getAllOrders, updateOrderStatus } from "@/lib/orderStore";
 import { sendProofReviewEmail } from "@/lib/resend";
+import type { OrderRecord } from "@/lib/mockData";
 
 export async function GET() {
   const orders = getAllOrders();
@@ -16,7 +17,7 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Order number is required." }, { status: 400 });
     }
 
-    const updates: any = {};
+    const updates: Partial<OrderRecord> = {};
     if (status) updates.status = status;
     if (proofStatus) updates.proofStatus = proofStatus;
     if (proofNotes !== undefined) updates.proofNotes = proofNotes;
@@ -41,9 +42,9 @@ export async function PATCH(req: Request) {
     }
 
     return NextResponse.json({ success: true, order: updated });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Admin order update error:", err);
-    return NextResponse.json({ error: err.message || "Failed to update order" }, { status: 500 });
+    return NextResponse.json({ error: err instanceof Error ? err.message : "Failed to update order" }, { status: 500 });
   }
 }
 

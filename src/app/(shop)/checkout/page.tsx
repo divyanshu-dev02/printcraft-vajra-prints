@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/useCartStore";
+import { useMounted } from "@/hooks/useMounted";
 import {
   CreditCard,
   ShieldCheck,
@@ -14,17 +15,60 @@ import {
   Sparkles,
 } from "@/components/ui/icons";
 
+interface RazorpaySuccessResponse {
+  razorpay_order_id: string;
+  razorpay_payment_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayFailureResponse {
+  error?: {
+    description?: string;
+  };
+}
+
+interface RazorpayInstance {
+  on: (event: "payment.failed", handler: (resp: RazorpayFailureResponse) => void) => void;
+  open: () => void;
+}
+
+interface RazorpayOptions {
+  key: string;
+  amount: number;
+  currency: string;
+  name: string;
+  description: string;
+  image: string;
+  order_id: string;
+  prefill: {
+    name: string;
+    email: string;
+    contact: string;
+  };
+  theme: {
+    color: string;
+  };
+  handler: (response: RazorpaySuccessResponse) => Promise<void>;
+  modal: {
+    ondismiss: () => void;
+  };
+}
+
 declare global {
   interface Window {
-    Razorpay?: any;
+    Razorpay?: new (options: RazorpayOptions) => RazorpayInstance;
   }
+}
+
+function createSimulatedPaymentId(): string {
+  return `pay_sim_${Date.now()}`;
 }
 
 export default function CheckoutPage() {
   const router = useRouter();
   const { items, getSubtotal, getTax, getShipping, getTotal, clearCart } = useCartStore();
 
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -40,8 +84,6 @@ export default function CheckoutPage() {
   const [proofConsent, setProofConsent] = useState(true);
 
   useEffect(() => {
-    setMounted(true);
-
     // Dynamically load Razorpay SDK
     const script = document.createElement("script");
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
@@ -49,21 +91,22 @@ export default function CheckoutPage() {
     document.body.appendChild(script);
 
     return () => {
-      document.body.removeChild(script);
+      script.parentNode?.removeChild(script);
     };
   }, []);
 
-  if (!mounted) {
+  useEffect(() => {
+    if (mounted && items.length === 0) {
+      router.replace("/cart");
+    }
+  }, [mounted, items.length, router]);
+
+  if (!mounted || items.length === 0) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center bg-[#FDFBF7]">
         <div className="w-10 h-10 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
       </div>
     );
-  }
-
-  if (items.length === 0) {
-    router.replace("/cart");
-    return null;
   }
 
   const subtotal = getSubtotal();
@@ -107,15 +150,17 @@ export default function CheckoutPage() {
 
       const { orderNumber, razorpayOrderId } = data;
 
+      const RazorpayCtor = window.Razorpay;
+
       // 2. If simulated or test mode without popup
-      if (simulateDirect || !window.Razorpay) {
+      if (simulateDirect || !RazorpayCtor) {
         const verifyRes = await fetch("/api/checkout/verify-payment", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             orderNumber,
             razorpayOrderId,
-            razorpayPaymentId: `pay_sim_${Date.now()}`,
+            razorpayPaymentId: createSimulatedPaymentId(),
             razorpaySignature: "simulated_success_signature",
           }),
         });
@@ -126,6 +171,11 @@ export default function CheckoutPage() {
           router.push(`/orders/${orderNumber}`);
           return;
         }
+        throw new Error(verifyData.error || "Simulated payment verification failed.");
+      }
+
+      if (!RazorpayCtor) {
+        throw new Error("Razorpay checkout SDK is not loaded yet.");
       }
 
       // 3. Launch Official Razorpay Modal
@@ -145,7 +195,7 @@ export default function CheckoutPage() {
         theme: {
           color: "#12161A",
         },
-        handler: async function (response: any) {
+        handler: async function (response: RazorpaySuccessResponse) {
           try {
             const verifyRes = await fetch("/api/checkout/verify-payment", {
               method: "POST",
@@ -165,8 +215,8 @@ export default function CheckoutPage() {
             } else {
               setErrorMessage("Payment verification failed. Please contact atelier desk.");
             }
-          } catch (err: any) {
-            setErrorMessage(err.message || "Payment verification failed.");
+          } catch (err: unknown) {
+            setErrorMessage(err instanceof Error ? err.message : "Payment verification failed.");
           }
         },
         modal: {
@@ -176,15 +226,15 @@ export default function CheckoutPage() {
         },
       };
 
-      const rzp = new window.Razorpay(options);
-      rzp.on("payment.failed", function (resp: any) {
+      const rzp = new RazorpayCtor(options);
+      rzp.on("payment.failed", function (resp: RazorpayFailureResponse) {
         setErrorMessage(resp.error?.description || "Payment was declined.");
         setLoading(false);
       });
       rzp.open();
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Checkout process error:", err);
-      setErrorMessage(err.message || "Something went wrong during checkout.");
+      setErrorMessage(err instanceof Error ? err.message : "Something went wrong during checkout.");
       setLoading(false);
     }
   };

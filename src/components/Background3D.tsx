@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useRef, useEffect, useState } from "react";
+import React, { useRef, useEffect } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
 import { Float, Sparkles } from "@react-three/drei";
 import * as THREE from "three";
 import gsap from "gsap";
+import { useMounted } from "@/hooks/useMounted";
 
 // 3D Procedural Envelope Mesh
 function FloatingEnvelope({
@@ -187,11 +188,7 @@ function Scene() {
 }
 
 export default function Background3D() {
-  const [mounted, setMounted] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const mounted = useMounted();
 
   if (!mounted) {
     return (
@@ -202,8 +199,9 @@ export default function Background3D() {
   return (
     <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
       <Canvas
+        dpr={[1, 1.5]}
         camera={{ position: [0, 0, 5], fov: 45 }}
-        gl={{ alpha: true, antialias: true }}
+        gl={{ alpha: true, antialias: true, powerPreference: "high-performance" }}
       >
         <Scene />
       </Canvas>

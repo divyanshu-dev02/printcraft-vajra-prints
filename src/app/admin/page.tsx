@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useMounted } from "@/hooks/useMounted";
 import {
   Printer,
   FileCheck,
@@ -20,8 +21,28 @@ import {
 } from "@/components/ui/icons";
 import { OrderRecord } from "@/lib/mockData";
 
+const ADMIN_AUTH_EVENT = "printcraft-admin-auth";
+
+function subscribeAdminAuth(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener(ADMIN_AUTH_EVENT, callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener(ADMIN_AUTH_EVENT, callback);
+  };
+}
+
+function getAdminAuthSnapshot() {
+  return sessionStorage.getItem("isAdminAuthenticated") === "true";
+}
+
 export default function AdminDashboardPage() {
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
+  const mounted = useMounted();
+  const isAuthenticated = useSyncExternalStore(
+    subscribeAdminAuth,
+    getAdminAuthSnapshot,
+    () => false
+  );
   const [adminIdInput, setAdminIdInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [authError, setAuthError] = useState("");
@@ -32,16 +53,23 @@ export default function AdminDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    const authStatus = sessionStorage.getItem("isAdminAuthenticated");
-    if (authStatus === "true") {
-      setIsAuthenticated(true);
-      fetchOrders();
-    } else {
-      setIsAuthenticated(false);
-      setLoading(false);
-    }
+  const fetchOrders = useCallback(() => {
+    fetch("/api/admin/orders")
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.orders) {
+          setOrders(data.orders);
+        }
+      })
+      .catch((err) => console.error("Error loading admin orders:", err))
+      .finally(() => setLoading(false));
   }, []);
+
+  useEffect(() => {
+    if (mounted && isAuthenticated) {
+      fetchOrders();
+    }
+  }, [mounted, isAuthenticated, fetchOrders]);
 
   const handleLogin = (e: React.FormEvent) => {
     e.preventDefault();
@@ -52,7 +80,7 @@ export default function AdminDashboardPage() {
 
     if (validId && validPass) {
       sessionStorage.setItem("isAdminAuthenticated", "true");
-      setIsAuthenticated(true);
+      window.dispatchEvent(new Event(ADMIN_AUTH_EVENT));
       setLoading(true);
       fetchOrders();
     } else {
@@ -62,22 +90,10 @@ export default function AdminDashboardPage() {
 
   const handleLogout = () => {
     sessionStorage.removeItem("isAdminAuthenticated");
-    setIsAuthenticated(false);
+    window.dispatchEvent(new Event(ADMIN_AUTH_EVENT));
     setAdminIdInput("");
     setPasswordInput("");
     setAuthError("");
-  };
-
-  const fetchOrders = () => {
-    fetch("/api/admin/orders")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.orders) {
-          setOrders(data.orders);
-        }
-      })
-      .catch((err) => console.error("Error loading admin orders:", err))
-      .finally(() => setLoading(false));
   };
 
   const showToast = (msg: string) => {
@@ -136,7 +152,7 @@ export default function AdminDashboardPage() {
   const finishingCount = orders.filter((o) => o.status === "FINISHING").length;
 
   // Loading initial authentication state check
-  if (isAuthenticated === null) {
+  if (!mounted) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#FDFBF7]">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#D4AF37]" />

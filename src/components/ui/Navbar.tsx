@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useMounted } from "@/hooks/useMounted";
 import {
   Printer,
   ShoppingBag,
@@ -19,12 +20,8 @@ import { useCartStore } from "@/store/useCartStore";
 export default function Navbar() {
   const pathname = usePathname();
   const items = useCartStore((state) => state.items);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useMounted();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   const totalItemsCount = mounted
     ? items.reduce((sum, item) => sum + item.quantity, 0)

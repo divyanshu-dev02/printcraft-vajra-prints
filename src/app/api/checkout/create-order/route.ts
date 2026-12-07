@@ -49,13 +49,22 @@ export async function POST(req: Request) {
       customerEmail,
       customerPhone,
       shippingAddress,
-      items: items.map((item: any) => ({
+      items: (items as Array<{
+        productId: string;
+        productName: string;
+        quantity: number;
+        unitPrice: number;
+        totalPrice: number;
+        selectedOptions?: Record<string, string>;
+        designSnapshot?: { title?: string };
+        laserSpecs?: { cutLengthMm: number; areaCm2: number; material: string };
+      }>).map((item) => ({
         productId: item.productId,
         productName: item.productName,
         quantity: item.quantity,
         unitPrice: item.unitPrice,
         totalPrice: item.totalPrice,
-        selectedOptions: item.selectedOptions,
+        selectedOptions: item.selectedOptions ?? {},
         designId: item.designSnapshot?.title,
         laserSpecs: item.laserSpecs,
       })),
@@ -78,12 +87,12 @@ export async function POST(req: Request) {
       razorpayOrderId: razorpayOrder.id,
       amount: razorpayOrder.amount,
       currency: razorpayOrder.currency,
-      mockMode: (razorpayOrder as any).mockMode || false,
+      mockMode: Boolean((razorpayOrder as { mockMode?: boolean }).mockMode),
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error("Order creation error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to initiate checkout order." },
+      { error: err instanceof Error ? err.message : "Failed to initiate checkout order." },
       { status: 500 }
     );
   }
