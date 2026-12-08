@@ -155,6 +155,37 @@ export default function Footer() {
               Project Contributors
             </span>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {/* Divyanshu */}
+              <div className="p-4 rounded-xl bg-[#1A1F26] border border-[#D4AF37]/50 flex flex-col justify-between shadow-md">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <a
+                      href="https://github.com/divyanshu-dev02"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="font-semibold text-sm text-white hover:text-[#D4AF37] transition"
+                    >
+                      Divyanshu
+                    </a>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/15 border border-[#D4AF37]/30">
+                      1CR24IS068
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#D4AF37] font-medium">
+                    Lead Full-Stack, 3D Graphics &amp; E-Commerce Systems
+                  </p>
+                </div>
+                <div className="pt-3 mt-3 border-t border-[#262B30] flex items-center gap-1.5 text-xs text-[#9E9482]">
+                  <Mail size={12} className="text-[#D4AF37] shrink-0" />
+                  <a
+                    href="mailto:divyanshu.ise24@cmrit.ac.in"
+                    className="hover:text-white transition truncate"
+                  >
+                    divyanshu.ise24@cmrit.ac.in
+                  </a>
+                </div>
+              </div>
+
               {/* Ilmaan Khan */}
               <div className="p-4 rounded-xl bg-[#1A1F26] border border-[#2A313C] flex flex-col justify-between">
                 <div>
@@ -164,9 +195,9 @@ export default function Footer() {
                       1CR24IS079
                     </span>
                   </div>
-                  <p className="text-xs text-[#D4AF37] font-medium">Lead Architect & Full-Stack Systems</p>
+                  <p className="text-xs text-[#D4AF37] font-medium">Full-Stack Systems &amp; Architecture</p>
                 </div>
-                <div className="pt-3 mt-3 border-t border-[#262B30] flex items-center gap-1.5 text-xs text-[#8C8270]">
+                <div className="pt-3 mt-3 border-t border-[#262B30] flex items-center gap-1.5 text-xs text-[#9E9482]">
                   <Mail size={12} className="text-[#D4AF37] shrink-0" />
                   <a
                     href="mailto:ilm2ankhan@gmail.com"
@@ -186,37 +217,15 @@ export default function Footer() {
                       1CR24IS096
                     </span>
                   </div>
-                  <p className="text-xs text-[#D4AF37] font-medium">UI/UX & Interactive Design Lead</p>
+                  <p className="text-xs text-[#D4AF37] font-medium">UI/UX &amp; Interactive Design Lead</p>
                 </div>
-                <div className="pt-3 mt-3 border-t border-[#262B30] flex items-center gap-1.5 text-xs text-[#8C8270]">
+                <div className="pt-3 mt-3 border-t border-[#262B30] flex items-center gap-1.5 text-xs text-[#9E9482]">
                   <Mail size={12} className="text-[#D4AF37] shrink-0" />
                   <a
                     href="mailto:manish.ise24@cmrit.ac.in"
                     className="hover:text-white transition truncate"
                   >
                     manish.ise24@cmrit.ac.in
-                  </a>
-                </div>
-              </div>
-
-              {/* Divyanshu */}
-              <div className="p-4 rounded-xl bg-[#1A1F26] border border-[#2A313C] flex flex-col justify-between">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="font-semibold text-sm text-white">Divyanshu</span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono text-[#D4AF37] bg-[#D4AF37]/10 border border-[#D4AF37]/20">
-                      1CR24IS068
-                    </span>
-                  </div>
-                  <p className="text-xs text-[#D4AF37] font-medium">3D Graphics & Prepress Engineer</p>
-                </div>
-                <div className="pt-3 mt-3 border-t border-[#262B30] flex items-center gap-1.5 text-xs text-[#8C8270]">
-                  <Mail size={12} className="text-[#D4AF37] shrink-0" />
-                  <a
-                    href="mailto:divyanshu.ise24@cmrit.ac.in"
-                    className="hover:text-white transition truncate"
-                  >
-                    divyanshu.ise24@cmrit.ac.in
                   </a>
                 </div>
               </div>

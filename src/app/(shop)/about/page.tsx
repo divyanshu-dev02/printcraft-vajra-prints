@@ -15,8 +15,15 @@ import {
 export default function AboutPage() {
   const team = [
     {
+      name: "Divyanshu",
+      role: "Lead Full-Stack, 3D Graphics & E-Commerce Systems",
+      email: "divyanshu.ise24@cmrit.ac.in",
+      usn: "1CR24IS068",
+      focus: "Three.js / R3F Shaders, Storefront, Loyalty & Cloud Deployment",
+    },
+    {
       name: "Ilmaan Khan",
-      role: "Lead Architect & Full-Stack Systems",
+      role: "Full-Stack Systems & Architecture",
       email: "ilm2ankhan@gmail.com",
       usn: "1CR24IS079",
       focus: "App Router, State Orchestration, Micro-services & Cloud Sync",
@@ -27,13 +34,6 @@ export default function AboutPage() {
       email: "manish.ise24@cmrit.ac.in",
       usn: "1CR24IS096",
       focus: "Design Systems, Fabric.js Vector Canvas & Responsive UX",
-    },
-    {
-      name: "Divyanshu",
-      role: "3D Graphics & Prepress Engineer",
-      email: "divyanshu.ise24@cmrit.ac.in",
-      usn: "1CR24IS068",
-      focus: "Three.js / R3F Shaders, Laser Geometry & PDF-lib Engine",
     },
   ];
 

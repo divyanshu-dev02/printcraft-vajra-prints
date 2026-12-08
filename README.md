@@ -36,9 +36,9 @@ The [isolated migration demo](migration/README.md) includes a Vite storefront, a
 
 Engineered in collaboration with the Department of Information Science & Engineering, **CMR Institute of Technology, Bengaluru**:
 
-- **Ilmaan Khan** (1CR24IS079) — *Lead Architect & Full-Stack Systems* ([ilm2ankhan@gmail.com](mailto:ilm2ankhan@gmail.com))
+- **[Divyanshu](https://github.com/divyanshu-dev02)** (1CR24IS068) — *Lead Full-Stack, 3D Graphics & E-Commerce Systems* ([divyanshu.ise24@cmrit.ac.in](mailto:divyanshu.ise24@cmrit.ac.in))
+- **Ilmaan Khan** (1CR24IS079) — *Full-Stack Systems & Architecture* ([ilm2ankhan@gmail.com](mailto:ilm2ankhan@gmail.com))
 - **Manish M** (1CR24IS096) — *UI/UX & Interactive Design Lead* ([manish.ise24@cmrit.ac.in](mailto:manish.ise24@cmrit.ac.in))
-- **[Divyanshu](https://github.com/divyanshu-dev02)** (1CR24IS068) — *3D Graphics & Prepress Engineer* ([divyanshu.ise24@cmrit.ac.in](mailto:divyanshu.ise24@cmrit.ac.in))
 
 ---
 
