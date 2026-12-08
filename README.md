@@ -3,6 +3,9 @@
 
 PrintCraft is an end-to-end commercial printing web platform designed to streamline 2D print design, 3D packaging previewing, laser cutting price estimations, and prepress order management.
 
+
+The [isolated migration demo](migration/README.md) includes a Vite storefront, a NestJS demo API, and instructions for a local submission walkthrough. The Next.js app described below is the shared team project.
+
 ---
 
 ## 🛠️ Tech Stack & Architecture

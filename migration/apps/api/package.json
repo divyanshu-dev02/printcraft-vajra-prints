@@ -1,0 +1,37 @@
+{
+  "name": "@printcraft/api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "prisma generate && tsc",
+    "typecheck": "tsc --noEmit",
+    "start": "node dist/main.js",
+    "dev": "tsx watch src/main.ts",
+    "db:generate": "prisma generate",
+    "db:migrate": "tsx src/migrate.ts",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/cookie": "11.0.2",
+    "@fastify/helmet": "13.0.2",
+    "@fastify/rate-limit": "10.3.0",
+    "@nestjs/common": "11.1.9",
+    "@nestjs/core": "11.1.9",
+    "@nestjs/platform-fastify": "11.1.9",
+    "@nestjs/swagger": "11.2.3",
+    "@prisma/client": "6.19.0",
+    "@printcraft/shared": "workspace:*",
+    "bullmq": "5.65.1",
+    "fastify": "5.6.2",
+    "reflect-metadata": "0.2.2",
+    "rxjs": "7.8.2",
+    "zod": "3.25.76",
+    "@fastify/static": "8.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "prisma": "6.19.0",
+    "tsx": "4.21.0",
+    "vitest": "3.2.6"
+  }
+}

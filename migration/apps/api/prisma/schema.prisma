@@ -1,0 +1,38 @@
+generator client {
+  provider = "prisma-client-js"
+}
+datasource db {
+  provider = "postgresql"
+  url      = env("MIGRATION_DATABASE_URL")
+}
+enum OrderStatus {
+  PLACED
+  PAID
+  PROOFING
+  PRINTING
+  SHIPPED
+}
+model DemoOrder {
+  id String @id
+  email String
+  sku String
+  quantity Int
+  unitPaise Int
+  subtotalPaise Int
+  estimatedTaxPaise Int
+  shippingPaise Int
+  totalPaise Int
+  status OrderStatus @default(PLACED)
+  requestKey String @unique
+  createdAt DateTime @default(now())
+  history StatusHistory[]
+  @@index([createdAt])
+}
+model StatusHistory {
+  id Int @id @default(autoincrement())
+  orderId String
+  order DemoOrder @relation(fields: [orderId], references: [id])
+  status OrderStatus
+  createdAt DateTime @default(now())
+  @@index([orderId, createdAt])
+}

@@ -1,0 +1,30 @@
+name: Migration workspace checks
+on:
+  pull_request:
+    paths:
+      - 'migration/**'
+      - 'src/**'
+      - 'package-lock.json'
+      - '.github/workflows/migration-checks.yml'
+permissions:
+  contents: read
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: migration/package.json
+      - run: npm ci --ignore-scripts
+      - run: pnpm install --frozen-lockfile
+        working-directory: migration
+      - run: pnpm build && pnpm typecheck && pnpm lint && pnpm test
+        working-directory: migration
+      - run: pnpm --filter @printcraft/web exec playwright install --with-deps chromium
+        working-directory: migration
+      - run: pnpm --filter @printcraft/web test:e2e
+        working-directory: migration

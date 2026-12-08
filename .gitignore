@@ -48,3 +48,6 @@ next-env.d.ts
 # local fallback order store
 /.data/
 
+
+# local pnpm package cache
+/.pnpm-store/

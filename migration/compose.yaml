@@ -1,0 +1,40 @@
+name: printcraft-migration
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: printcraft_migration
+      POSTGRES_USER: printcraft
+      POSTGRES_PASSWORD: local-demo
+    ports: ["127.0.0.1:5448:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U printcraft -d printcraft_migration"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    ports: ["127.0.0.1:6388:6379"]
+  api:
+    profiles: ["stack"]
+    build:
+      context: ..
+      dockerfile: migration/apps/api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      MIGRATION_MODE: demo
+      MIGRATION_WEB_ORIGIN: http://127.0.0.1:5188
+      MIGRATION_STAFF_PASSWORD: ${MIGRATION_STAFF_PASSWORD:-}
+      MIGRATION_SESSION_SECRET: ${MIGRATION_SESSION_SECRET:-}
+      MIGRATION_DATABASE_URL: postgresql://printcraft:local-demo@postgres:5432/printcraft_migration
+    command: ["sh", "-c", "pnpm --filter @printcraft/api db:migrate && exec node apps/api/dist/main.js"]
+  web:
+    profiles: ["stack"]
+    build:
+      context: ..
+      dockerfile: migration/apps/web/Dockerfile
+    depends_on:
+      - api
+    ports: ["127.0.0.1:5188:80"]

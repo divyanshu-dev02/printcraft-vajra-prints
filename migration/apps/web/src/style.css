@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@source "../../../../src";
+
+:root {
+  font-family: system-ui, sans-serif;
+  color: #14171a;
+  background: #fdfbf7;
+}
+.demo-nav,
+.demo-footer {
+  padding: 1rem;
+  background: #12161a;
+  color: #fff;
+}
+.demo-nav nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.8rem 1.25rem;
+  max-width: 70rem;
+  margin: auto;
+}
+.demo-nav a,
+.demo-panel a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+.demo-panel {
+  max-width: 62rem;
+  padding: clamp(1rem, 4vw, 3rem);
+  min-height: 65vh;
+  margin: auto;
+}
+.demo-panel h1 {
+  font-size: clamp(1.8rem, 4vw, 3rem);
+  font-weight: 700;
+}
+.demo-panel h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+.demo-panel form {
+  display: grid;
+  gap: 0.85rem;
+  max-width: 28rem;
+  margin-block: 1rem;
+}
+.demo-panel input,
+.demo-panel select {
+  display: block;
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid #918674;
+  border-radius: 0.3rem;
+  background: #fff;
+}
+.demo-panel button {
+  background: #18211d;
+  color: #fff;
+  padding: 0.6rem 0.85rem;
+  border-radius: 0.3rem;
+}
+.demo-panel article {
+  padding-block: 1rem;
+  border-top: 1px solid #dccfb9;
+}
+.demo-panel [role="alert"] {
+  color: #952c1f;
+}
+:focus-visible {
+  outline: 3px solid #b46d19;
+  outline-offset: 2px;
+}
