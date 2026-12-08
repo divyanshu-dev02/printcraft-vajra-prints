@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { useAuthStore } from "@/store/useAuthStore";
+import AccountHubExtras from "@/components/account/AccountHubExtras";
 
 interface OrderRecord {
   id: string;
@@ -324,6 +325,21 @@ export default function AccountPage() {
             )}
           </div>
         </div>
+
+        {/* Account Hub Extras: Vajra Rewards, Addresses, Order Timeline, Designs & Returns */}
+        {currentUser && (
+          <AccountHubExtras
+            userId={currentUser.userId}
+            orders={orders}
+            onOrderCancelled={(orderNumber) =>
+              setOrders((prev) =>
+                prev.map((o) =>
+                  o.orderNumber === orderNumber ? { ...o, status: "CANCELLED" } : o
+                )
+              )
+            }
+          />
+        )}
 
         {/* Footer nav */}
         <div className="flex gap-4 justify-center text-xs text-[#B0A898] pb-6">

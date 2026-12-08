@@ -19,6 +19,7 @@ import { useCartStore } from "@/store/useCartStore";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useWishlistStore } from "@/store/useWishlistStore";
 import { useBagUiStore } from "@/store/useBagUiStore";
+import NotificationBell from "./NotificationBell";
 
 export default function Navbar() {
   const pathname = usePathname();
@@ -48,6 +49,7 @@ export default function Navbar() {
 
   const navLinks = [
     { label: "Home", href: "/" },
+    { label: "Shop", href: "/shop" },
     { label: "Print Catalog", href: "/products" },
     { label: "2D Design Studio", href: "/editor", highlight: true },
     { label: "3D Custom Box", href: "/customizer/box" },
@@ -191,6 +193,9 @@ export default function Navbar() {
                 </Link>
               )
             )}
+
+            {/* Notification Bell */}
+            <NotificationBell />
 
             {/* Wishlist Quick Drawer Button */}
             <button

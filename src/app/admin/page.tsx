@@ -19,6 +19,7 @@ import {
   ShieldCheck,
 } from "@/components/ui/icons";
 import { OrderRecord } from "@/lib/mockData";
+import AdminShopManager from "@/components/admin/AdminShopManager";
 
 export default function AdminDashboardPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean | null>(null);
@@ -97,6 +98,18 @@ export default function AdminDashboardPage() {
       const data = await res.json();
       if (data.success) {
         showToast(`Order #${orderNumber} updated to ${newStatus}`);
+        const target = orders.find((o) => o.orderNumber === orderNumber);
+        void fetch("/api/shop/notifications", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            userId: target?.userId || "ALL",
+            orderNumber,
+            customerEmail: target?.customerEmail,
+            customerName: target?.customerName,
+            newStatus,
+          }),
+        }).catch(() => {});
         fetchOrders();
       }
     } catch (err) {
@@ -523,6 +536,8 @@ export default function AdminDashboardPage() {
           </table>
         </div>
       </div>
+
+      <AdminShopManager />
     </div>
   );
 }

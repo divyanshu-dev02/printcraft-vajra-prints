@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import Background3D from "@/components/Background3D";
+import MyntraHomeShowcase from "@/components/home/MyntraHomeShowcase";
 import {
   Printer,
   Sparkles,
@@ -139,6 +140,9 @@ export default function HomePage() {
           </div>
         </div>
       </section>
+
+      {/* Myntra-Style Hero Carousel, Categories, Deals & Trending Showcase */}
+      <MyntraHomeShowcase />
 
       {/* Core Services Grid */}
       <section aria-labelledby="services-heading" className="py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">

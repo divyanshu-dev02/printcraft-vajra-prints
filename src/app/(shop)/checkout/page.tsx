@@ -45,6 +45,39 @@ export default function CheckoutPage() {
   const [state, setState] = useState("Karnataka");
   const [postalCode, setPostalCode] = useState("560053");
   const [proofConsent, setProofConsent] = useState(true);
+  const [rewardsBalance, setRewardsBalance] = useState(0);
+  const [redeemPoints, setRedeemPoints] = useState(0);
+  const [appliedPointsDiscount, setAppliedPointsDiscount] = useState(0);
+
+  useEffect(() => {
+    const uid = currentUser?.userId || "guest";
+    fetch(`/api/shop/account?userId=${encodeURIComponent(uid)}`)
+      .then((r) => r.json())
+      .then((d) => {
+        if (d.success && d.rewards) {
+          setRewardsBalance(d.rewards.balance || 0);
+        }
+      })
+      .catch(() => {});
+  }, [currentUser?.userId]);
+
+  const handleApplyRewards = async () => {
+    const uid = currentUser?.userId || "guest";
+    const res = await fetch("/api/shop/account", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "validate_redeem_points",
+        userId: uid,
+        points: redeemPoints,
+        subtotal: getSubtotal(),
+      }),
+    });
+    const d = await res.json();
+    if (d.success) {
+      setAppliedPointsDiscount(d.discountRupees || 0);
+    }
+  };
 
   useEffect(() => {
     if (mounted && items.length === 0 && !paymentCompleted) {
@@ -535,7 +568,42 @@ export default function CheckoutPage() {
                 <span>Courier Logistics:</span>
                 <span>{shipping === 0 ? "FREE" : `₹${shipping}`}</span>
               </div>
+              {appliedPointsDiscount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Vajra Rewards Redeemed:</span>
+                  <span>-₹{appliedPointsDiscount.toLocaleString("en-IN")}</span>
+                </div>
+              )}
             </div>
+
+            {rewardsBalance > 0 && (
+              <div className="p-3 rounded-xl bg-white border border-[#E5DEC9] space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-[#12161A]">
+                    Vajra Rewards ({rewardsBalance} pts)
+                  </span>
+                  <span className="text-[#6B6354]">1 pt = ₹1 (max 25%)</span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    max={rewardsBalance}
+                    value={redeemPoints}
+                    onChange={(e) => setRedeemPoints(Number(e.target.value) || 0)}
+                    className="input-atelier text-xs py-1.5 flex-1"
+                    placeholder="Points to redeem"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleApplyRewards}
+                    className="px-3 py-1.5 rounded-lg bg-[#12161A] text-white text-[11px] font-semibold"
+                  >
+                    Redeem
+                  </button>
+                </div>
+              </div>
+            )}
 
             <div className="pt-3 border-t border-[#E8E2D5] flex items-baseline justify-between">
               <div>

@@ -230,3 +230,213 @@ model Payment {
   @@map("payments")
 }
 
+
+// ============================================================================
+// ADDITIVE MYNTRA-STYLE SHOPPING EXPERIENCE MODELS
+// ============================================================================
+
+model ShopCategory {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  icon        String?
+  imageUrl    String?
+  sortOrder   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products    ShopProduct[]
+
+  @@map("shop_categories")
+}
+
+model ShopProduct {
+  id              String             @id @default(cuid())
+  name            String
+  slug            String             @unique
+  description     String
+  categorySlug    String
+  category        ShopCategory       @relation(fields: [categorySlug], references: [slug], onDelete: Restrict)
+  basePrice       Float
+  mrpPrice        Float
+  discountPercent Int                @default(0)
+  minQuantity     Int                @default(50)
+  ratingAvg       Float              @default(4.8)
+  ratingCount     Int                @default(0)
+  popularityScore Int                @default(100)
+  isTrending      Boolean            @default(false)
+  isFeatured      Boolean            @default(false)
+  isLaserCut      Boolean            @default(false)
+  editorCategory  String?
+  customizerPath  String?
+  specsJson       Json?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  variants        ShopVariant[]
+  images          ShopProductImage[]
+  quantitySlabs   QuantitySlab[]
+
+  @@map("shop_products")
+}
+
+model ShopVariant {
+  id           String      @id @default(cuid())
+  productId    String
+  product      ShopProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  sku          String      @unique
+  sizeLabel    String
+  paperLabel   String
+  finishLabel  String
+  minQty       Int         @default(50)
+  pricePerUnit Float
+  mrpPerUnit   Float
+  inStock      Boolean     @default(true)
+
+  @@map("shop_variants")
+}
+
+model ShopProductImage {
+  id        String      @id @default(cuid())
+  productId String
+  product   ShopProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  url       String
+  altText   String
+  sortOrder Int         @default(0)
+
+  @@map("shop_product_images")
+}
+
+model QuantitySlab {
+  id              String      @id @default(cuid())
+  productId       String
+  product         ShopProduct @relation(fields: [productId], references: [id], onDelete: Cascade)
+  minQty          Int
+  discountPercent Int
+  label           String
+
+  @@map("quantity_slabs")
+}
+
+model PincodeZone {
+  id               String   @id @default(cuid())
+  pincodePrefix    String   @unique
+  city             String
+  state            String
+  serviceable      Boolean  @default(true)
+  minDays          Int      @default(2)
+  maxDays          Int      @default(5)
+  shippingFee      Float    @default(120)
+  expressAvailable Boolean  @default(false)
+  codAvailable     Boolean  @default(false)
+
+  @@map("pincode_zones")
+}
+
+model PromoCoupon {
+  id             String    @id @default(cuid())
+  code           String    @unique
+  title          String
+  description    String
+  discountType   String    // "PERCENT" | "FLAT"
+  discountValue  Float
+  minOrderAmount Float     @default(0)
+  maxDiscount    Float?
+  isActive       Boolean   @default(true)
+  expiresAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@map("promo_coupons")
+}
+
+model ShopReview {
+  id               String   @id @default(cuid())
+  productSlug      String
+  userId           String?
+  authorName       String
+  rating           Int
+  title            String
+  comment          String
+  photoUrls        Json?
+  verifiedPurchase Boolean  @default(false)
+  helpfulCount     Int      @default(0)
+  status           String   @default("APPROVED") // "PENDING" | "APPROVED" | "REJECTED"
+  createdAt        DateTime @default(now())
+
+  @@map("shop_reviews")
+}
+
+model SavedAddress {
+  id         String   @id @default(cuid())
+  userId     String
+  label      String   @default("Home")
+  fullName   String
+  phone      String
+  line1      String
+  line2      String?
+  city       String
+  state      String
+  postalCode String
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@map("saved_addresses")
+}
+
+model ReturnRequest {
+  id          String   @id @default(cuid())
+  orderNumber String
+  userId      String
+  reason      String
+  description String
+  photoUrl    String?
+  requestType String   @default("EXCHANGE") // "RETURN" | "EXCHANGE" | "REPRINT"
+  status      String   @default("PENDING") // "PENDING" | "APPROVED" | "REJECTED"
+  adminNotes  String?
+  createdAt   DateTime @default(now())
+
+  @@map("return_requests")
+}
+
+model RewardsLedger {
+  id          String   @id @default(cuid())
+  userId      String
+  orderNumber String?
+  points      Int
+  type        String   // "EARN" | "REDEEM"
+  description String
+  createdAt   DateTime @default(now())
+
+  @@map("rewards_ledger")
+}
+
+model DealBanner {
+  id          String    @id @default(cuid())
+  title       String
+  subtitle    String
+  badge       String?
+  ctaText     String
+  ctaHref     String
+  imageUrl    String?
+  discountTag String?
+  endsAt      DateTime?
+  placement   String    @default("HERO") // "HERO" | "DEAL_OF_DAY" | "FESTIVAL"
+  isActive    Boolean   @default(true)
+  sortOrder   Int       @default(0)
+
+  @@map("deal_banners")
+}
+
+model AppNotification {
+  id        String   @id @default(cuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("ORDER") // "ORDER" | "OFFER" | "REWARDS"
+  linkUrl   String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@map("app_notifications")
+}

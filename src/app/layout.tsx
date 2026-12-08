@@ -3,8 +3,10 @@ import "./globals.css";
 import Navbar from "@/components/ui/Navbar";
 import Footer from "@/components/ui/Footer";
 import BagDrawer from "@/components/ui/BagDrawer";
+import MobileBottomNav from "@/components/ui/MobileBottomNav";
 
 export const metadata: Metadata = {
+  manifest: "/manifest.webmanifest",
   title: {
     default: "PrintCraft | Vajra Prints - Bespoke Printing, Laser Engraving & Custom Name Plates",
     template: "%s | PrintCraft — Vajra Prints",
@@ -66,6 +68,7 @@ export default function RootLayout({
           {children}
         </main>
         <Footer />
+        <MobileBottomNav />
       </body>
     </html>
   );
