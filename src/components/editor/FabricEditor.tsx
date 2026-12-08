@@ -540,9 +540,9 @@ export default function FabricEditor({
   );
 
   return (
-    <div className="h-[calc(100vh-120px)] overflow-hidden flex flex-col lg:flex-row bg-[#F5F2EB] border-t border-[#E5DEC9]">
+    <div className="min-h-[calc(100vh-120px)] lg:h-[calc(100vh-120px)] lg:overflow-hidden flex flex-col lg:flex-row bg-[#F5F2EB] border-t border-[#E5DEC9]">
       {/* Left Sidebar: Tools & Template Library */}
-      <div className="w-full lg:w-88 bg-white border-r border-[#E8E2D5] flex flex-col justify-between overflow-hidden shrink-0">
+      <div className="w-full lg:w-88 max-h-[420px] lg:max-h-none bg-white border-b lg:border-b-0 lg:border-r border-[#E8E2D5] flex flex-col justify-between overflow-hidden shrink-0">
         {/* Sidebar Tabs: Templates vs Elements */}
         <div className="flex border-b border-[#E8E2D5] bg-[#FDFBF7] shrink-0">
           <button
@@ -795,17 +795,18 @@ export default function FabricEditor({
             {selectedObject && (
               <>
                 {/* Color Swatch Picker */}
-                <div className="flex items-center gap-1.5 border-r border-[#E8E2D5] pr-3">
+                <div className="flex items-center gap-1.5 border-r border-[#E8E2D5] pr-3" role="group" aria-label="Text and shape colors">
                   {["#12161A", "#D4AF37", "#9E2A2B", "#2D6A4F", "#3B4D61", "#FAF7F0"].map(
                     (c) => (
                       <button
                         key={c}
                         onClick={() => updateTextColor(c)}
-                        className={`w-5 h-5 rounded-full border border-black/20 transition ${
+                        aria-label={`Set color ${c}`}
+                        className={`w-5 h-5 rounded-full border border-black/20 transition hover:scale-110 ${
                           selectedColor === c ? "ring-2 ring-offset-1 ring-[#12161A]" : ""
                         }`}
                         style={{ backgroundColor: c }}
-                        title={c}
+                        title={`Color: ${c}`}
                       />
                     )
                   )}
@@ -813,9 +814,11 @@ export default function FabricEditor({
 
                 {/* Font Selector */}
                 <select
+                  aria-label="Font family"
+                  title="Font family"
                   value={selectedFont}
                   onChange={(e) => updateFontFamily(e.target.value)}
-                  className="px-2 py-1 text-xs border border-[#DCD5C5] rounded bg-[#FDFBF7] text-[#12161A]"
+                  className="px-2 py-1 text-xs border border-[#DCD5C5] rounded-md bg-[#FDFBF7] text-[#12161A]"
                 >
                   <option value="Playfair Display">Playfair Serif</option>
                   <option value="Plus Jakarta Sans">Jakarta Sans</option>
@@ -826,27 +829,31 @@ export default function FabricEditor({
                 {/* Font Size */}
                 <input
                   type="number"
+                  aria-label="Font size"
+                  title="Font size (px)"
                   min="8"
                   max="72"
                   value={fontSize}
                   onChange={(e) => updateFontSize(Number(e.target.value))}
-                  className="w-14 px-1.5 py-1 text-xs border border-[#DCD5C5] rounded bg-[#FDFBF7] text-center"
+                  className="w-14 px-1.5 py-1 text-xs border border-[#DCD5C5] rounded-md bg-[#FDFBF7] text-center"
                 />
 
                 {/* Layer arrange & delete */}
                 <button
                   onClick={bringForward}
                   title="Bring Forward"
-                  className="p-1.5 hover:bg-[#ECE6D8] rounded text-[#5A5346]"
+                  aria-label="Bring selection forward"
+                  className="p-1.5 hover:bg-[#ECE6D8] rounded-md text-[#5A5346] transition"
                 >
-                  <Layers size={14} />
+                  <Layers size={14} aria-hidden="true" />
                 </button>
                 <button
                   onClick={deleteSelected}
                   title="Delete Selection"
-                  className="p-1.5 hover:bg-red-50 text-red-600 rounded"
+                  aria-label="Delete selected element"
+                  className="p-1.5 hover:bg-red-50 text-red-600 rounded-md transition"
                 >
-                  <Trash2 size={14} />
+                  <Trash2 size={14} aria-hidden="true" />
                 </button>
               </>
             )}
@@ -862,22 +869,25 @@ export default function FabricEditor({
           <div className="flex items-center gap-2">
             <button
               onClick={() => setShowGuides(!showGuides)}
-              className={`px-2.5 py-1 text-xs rounded border transition flex items-center gap-1 ${
+              title="Toggle 3mm bleed & safe zone guides"
+              aria-pressed={showGuides}
+              className={`px-2.5 py-1 text-xs rounded-md border transition flex items-center gap-1 ${
                 showGuides
                   ? "bg-[#12161A] text-white border-[#12161A]"
-                  : "bg-white text-[#5A5346] border-[#DCD5C5]"
+                  : "bg-white text-[#5A5346] border-[#DCD5C5] hover:bg-[#F8F5EE]"
               }`}
             >
-              <Eye size={12} />
+              <Eye size={12} aria-hidden="true" />
               <span>{showGuides ? "Hide Guides" : "Show Bleed"}</span>
             </button>
 
             <button
               onClick={() => handleZoom("out")}
-              className="p-1 text-neutral-600 hover:text-black"
+              className="p-1.5 rounded-md text-neutral-600 hover:text-black hover:bg-[#ECE6D8] transition"
               title="Zoom Out"
+              aria-label="Zoom out"
             >
-              <ZoomOut size={16} />
+              <ZoomOut size={16} aria-hidden="true" />
             </button>
             <span className="text-xs text-[#8C8270] font-mono">{Math.round(zoomLevel * 100)}%</span>
             <button

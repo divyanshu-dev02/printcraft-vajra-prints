@@ -107,20 +107,21 @@ export default function Navbar() {
           </Link>
 
           {/* Desktop Nav */}
-          <nav className="hidden lg:flex items-center gap-1">
+          <nav aria-label="Main navigation" className="hidden lg:flex items-center gap-1">
             {navLinks.map((link) => {
               const isActive = pathname === link.href;
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`px-3.5 py-2 rounded-md text-sm font-medium transition flex items-center gap-1.5 ${
+                  aria-current={isActive ? "page" : undefined}
+                  className={`px-3.5 py-2 rounded-lg text-sm font-medium transition-all flex items-center gap-1.5 ${
                     isActive
-                      ? "text-[#12161A] bg-[#ECE6D8]/80 font-semibold"
+                      ? "text-[#12161A] bg-[#ECE6D8] font-semibold shadow-2xs"
                       : "text-[#5A5346] hover:text-[#12161A] hover:bg-[#F3EFE6]"
-                  } ${link.highlight ? "text-amber-800 font-semibold" : ""}`}
+                  } ${link.highlight && !isActive ? "text-amber-800 font-semibold" : ""}`}
                 >
-                  {link.highlight && <Sparkles size={14} className="text-[#D4AF37]" />}
+                  {link.highlight && <Sparkles size={14} className="text-[#D4AF37]" aria-hidden="true" />}
                   {link.label}
                 </Link>
               );
@@ -203,8 +204,9 @@ export default function Navbar() {
             {/* Mobile Hamburger */}
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-md lg:hidden text-neutral-700 hover:bg-[#ECE6D8]"
-              aria-label="Toggle Navigation"
+              className="p-2 rounded-lg lg:hidden text-[#12161A] hover:bg-[#ECE6D8] transition"
+              aria-label={mobileMenuOpen ? "Close Navigation Menu" : "Open Navigation Menu"}
+              aria-expanded={mobileMenuOpen}
             >
               <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 {mobileMenuOpen ? (
@@ -219,17 +221,34 @@ export default function Navbar() {
 
         {/* Mobile Dropdown */}
         {mobileMenuOpen && (
-          <div className="lg:hidden border-t border-[#E8E2D5] py-3 space-y-1">
-            {navLinks.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className="block px-3 py-2 rounded-md text-base font-medium text-[#12161A] hover:bg-[#ECE6D8]"
-              >
-                {link.label}
-              </Link>
-            ))}
+          <nav aria-label="Mobile navigation" className="lg:hidden border-t border-[#E8E2D5] py-3 space-y-1 animate-in fade-in duration-150">
+            {navLinks.map((link) => {
+              const isActive = pathname === link.href;
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={isActive ? "page" : undefined}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center gap-2 px-3 py-2.5 rounded-lg text-sm font-medium transition ${
+                    isActive
+                      ? "bg-[#ECE6D8] text-[#12161A] font-semibold"
+                      : "text-[#12161A] hover:bg-[#F3EFE6]"
+                  }`}
+                >
+                  {link.highlight && <Sparkles size={14} className="text-[#D4AF37]" aria-hidden="true" />}
+                  {link.label}
+                </Link>
+              );
+            })}
+            <Link
+              href="/editor"
+              onClick={() => setMobileMenuOpen(false)}
+              className="sm:hidden flex items-center justify-center gap-2 mx-1 my-2 px-4 py-2.5 rounded-lg bg-[#12161A] text-[#FDFBF7] text-xs uppercase tracking-wider font-semibold border border-[#D4AF37]/40"
+            >
+              <Sparkles size={13} className="text-[#D4AF37]" aria-hidden="true" />
+              <span>Open 2D Design Studio</span>
+            </Link>
             {mounted && currentUser ? (
               <>
                 <Link
@@ -262,12 +281,12 @@ export default function Navbar() {
             <Link
               href="/admin"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex items-center gap-2 px-3 py-2 text-sm text-amber-700 font-medium hover:bg-amber-50 rounded-md"
+              className="flex items-center gap-2 px-3 py-2 text-sm text-amber-800 font-medium hover:bg-amber-50 rounded-lg"
             >
-              <Lock size={14} className="text-amber-600" />
+              <Lock size={14} className="text-amber-700" />
               <span>Staff Order Queue &amp; Dashboard</span>
             </Link>
-          </div>
+          </nav>
         )}
       </div>
     </header>

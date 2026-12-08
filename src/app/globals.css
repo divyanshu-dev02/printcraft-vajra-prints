@@ -12,17 +12,96 @@
     --atelier-cream: #F8F5EE;
     --atelier-sand: #ECE6D8;
     --atelier-border: #E5DEC9;
+    --atelier-muted: #5A5346;
+  }
+
+  html {
+    scroll-behavior: smooth;
   }
 
   body {
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   h1, h2, h3, .font-serif {
     font-family: var(--font-serif), Georgia, serif;
   }
+
+  :focus-visible {
+    outline: 2px solid #D4AF37;
+    outline-offset: 2px;
+  }
+}
+
+/* Shared Atelier Design System Components */
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: #12161A;
+  color: #FDFBF7;
+  font-weight: 600;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  box-shadow: 0 4px 12px -2px rgba(18, 22, 26, 0.14);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-primary:hover {
+  background-color: #1F252B;
+  border-color: #D4AF37;
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: #FFFFFF;
+  color: #12161A;
+  font-weight: 600;
+  border-radius: 0.75rem;
+  border: 1px solid #D6CEBD;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.btn-secondary:hover {
+  background-color: #F8F5EE;
+  border-color: #B38F4D;
+}
+
+.input-atelier {
+  width: 100%;
+  border-radius: 0.625rem;
+  border: 1px solid #DCD5C5;
+  background-color: #FFFFFF;
+  color: #12161A;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.input-atelier:focus {
+  outline: none;
+  border-color: #D4AF37;
+  box-shadow: 0 0 0 3px rgba(212, 175, 55, 0.16);
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #F3EFE6 25%, #ECE6D8 50%, #F3EFE6 75%);
+  background-size: 200% 100%;
+  animation: atelier-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes atelier-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 /* Luxury Foil & Metallic Accents */

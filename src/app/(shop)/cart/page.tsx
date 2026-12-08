@@ -32,8 +32,15 @@ export default function CartPage() {
 
   if (!mounted) {
     return (
-      <div className="min-h-[60vh] flex items-center justify-center bg-[#FDFBF7]">
-        <div className="w-10 h-10 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
+      <div className="min-h-[60vh] max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-6">
+        <div className="h-9 w-64 rounded-xl skeleton-shimmer" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-8 space-y-4">
+            <div className="h-32 rounded-2xl skeleton-shimmer" />
+            <div className="h-32 rounded-2xl skeleton-shimmer" />
+          </div>
+          <div className="lg:col-span-4 h-72 rounded-2xl skeleton-shimmer" />
+        </div>
       </div>
     );
   }

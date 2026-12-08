@@ -301,17 +301,18 @@ export default function LaserCuttingPage() {
             <span className="text-xs font-bold uppercase tracking-wider text-[#8C8270] block">
               Option A: Upload Your Vector File
             </span>
-            <label className="flex flex-col items-center justify-center p-6 rounded-xl border-2 border-dashed border-[#DCD5C5] hover:border-[#12161A] bg-[#FAF7F0] cursor-pointer transition text-center">
-              <UploadCloud size={28} className="text-[#8C8270] mb-2" />
+            <label className="flex flex-col items-center justify-center p-6 rounded-xl border-2 border-dashed border-[#DCD5C5] hover:border-[#D4AF37] focus-within:border-[#D4AF37] bg-[#FAF7F0] hover:bg-[#F5EFE2] cursor-pointer transition text-center">
+              <UploadCloud size={28} className="text-[#6B6354] mb-2" aria-hidden="true" />
               <span className="text-xs font-semibold text-[#12161A] block">
                 {customFileLoaded ? customFileName : "Upload SVG Toolpath"}
               </span>
-              <span className="text-[11px] text-[#8C8270] mt-1">
-                Auto-extracts vector length & pierce count
+              <span className="text-[11px] text-[#6B6354] mt-1">
+                Auto-extracts vector length &amp; pierce count
               </span>
               <input
                 type="file"
                 accept=".svg,image/svg+xml"
+                aria-label="Upload SVG vector file for laser cutting"
                 onChange={handleFileUpload}
                 className="hidden"
               />
@@ -381,7 +382,7 @@ export default function LaserCuttingPage() {
               className="w-full h-auto rounded-lg mt-3"
             />
 
-            <div className="mt-3 px-2 flex justify-between text-[11px] text-neutral-400 font-mono">
+            <div className="mt-3 px-2 flex flex-wrap gap-x-4 gap-y-1 justify-between text-[11px] text-neutral-300 font-mono">
               <span>Path: {cutSpecs.cutLengthMm} mm</span>
               <span>Stock: {cutSpecs.areaCm2} cm²</span>
               <span>Pierces: {cutSpecs.pierceCount} pts</span>

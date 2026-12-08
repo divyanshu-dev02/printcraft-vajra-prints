@@ -22,7 +22,7 @@ export default function Footer() {
                 </span>
               </div>
             </div>
-            <p className="text-sm text-[#A29780] leading-relaxed">
+            <p className="text-sm text-[#B8AE9A] leading-relaxed">
               Prop. Gangadhara / Ganesh. Premier commercial & artisanal printing hub in Cottonpet,
               Bengaluru. Wedding Cards, Customized Envelopes, Laser Engraving & Cutting, Custom Name
               Plates, Visiting Cards, Event Invitations, Certificates, & Brochures.
@@ -38,7 +38,7 @@ export default function Footer() {
             <h3 className="text-xs uppercase tracking-widest text-[#D4AF37] font-semibold mb-4">
               Atelier Services
             </h3>
-            <ul className="space-y-2.5 text-sm text-[#A29780]">
+            <ul className="space-y-2.5 text-sm text-[#B8AE9A]">
               <li>
                 <Link href="/products" className="hover:text-white transition">
                   Full Print Catalog
@@ -83,7 +83,7 @@ export default function Footer() {
             <h3 className="text-xs uppercase tracking-widest text-[#D4AF37] font-semibold mb-4">
               Signature Offerings
             </h3>
-            <ul className="space-y-2.5 text-sm text-[#A29780]">
+            <ul className="space-y-2.5 text-sm text-[#B8AE9A]">
               <li>Wedding Cards & Customized Envelopes</li>
               <li>Laser Engraving & Sub-Millimeter Cutting</li>
               <li>Custom Name Plates (Gold, Silver, Copper, Pink)</li>
@@ -98,26 +98,26 @@ export default function Footer() {
             <h3 className="text-xs uppercase tracking-widest text-[#D4AF37] font-semibold mb-4">
               Visit Cottonpet Studio
             </h3>
-            <div className="flex items-start gap-2.5 text-sm text-[#A29780]">
-              <MapPin size={18} className="text-[#D4AF37] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 text-sm text-[#B8AE9A]">
+              <MapPin size={18} className="text-[#D4AF37] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 #50, Obbaya Lane, Cottonpet 2nd Cross, Bengaluru - 560053, Karnataka
               </span>
             </div>
-            <div className="flex items-center gap-2.5 text-sm text-[#A29780]">
-              <Phone size={16} className="text-[#D4AF37] shrink-0" />
+            <div className="flex items-center gap-2.5 text-sm text-[#B8AE9A]">
+              <Phone size={16} className="text-[#D4AF37] shrink-0" aria-hidden="true" />
               <a href="tel:+919945585603" className="hover:text-white transition font-medium">
-                +91 9945585603 (Call & WhatsApp)
+                +91 9945585603 (Call &amp; WhatsApp)
               </a>
             </div>
-            <div className="flex items-center gap-2.5 text-sm text-[#A29780]">
-              <Mail size={16} className="text-[#D4AF37] shrink-0" />
+            <div className="flex items-center gap-2.5 text-sm text-[#B8AE9A]">
+              <Mail size={16} className="text-[#D4AF37] shrink-0" aria-hidden="true" />
               <a href="mailto:vajraprinters3245@gmail.com" className="hover:text-white transition">
                 vajraprinters3245@gmail.com
               </a>
             </div>
-            <div className="flex items-start gap-2.5 text-xs text-[#827866] pt-1">
-              <Clock size={16} className="text-[#D4AF37] shrink-0 mt-0.5" />
+            <div className="flex items-start gap-2.5 text-xs text-[#9E9482] pt-1">
+              <Clock size={16} className="text-[#D4AF37] shrink-0 mt-0.5" aria-hidden="true" />
               <span>Mon-Sat: 9:00 AM – 9:00 PM | Sunday by Appointment</span>
             </div>
           </div>

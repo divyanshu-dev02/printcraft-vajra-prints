@@ -183,7 +183,7 @@ export default function Box3DCustomizer() {
   return (
     <div className="flex flex-col lg:flex-row min-h-[calc(100vh-140px)] bg-[#F5F2EB] border-t border-[#E5DEC9]">
       {/* 3D Interactive Viewport */}
-      <div className="flex-1 relative min-h-[450px] lg:min-h-full bg-gradient-to-b from-[#EBE6DC] to-[#DED8CC] flex items-center justify-center overflow-hidden">
+      <div className="flex-1 relative min-h-[360px] sm:min-h-[460px] lg:min-h-full bg-gradient-to-b from-[#EBE6DC] to-[#DED8CC] flex items-center justify-center overflow-hidden">
         {/* Top Floating Badge */}
         <div className="absolute top-4 left-4 z-10 flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/90 backdrop-blur-sm border border-[#E8E2D5] text-xs font-semibold text-[#12161A] shadow-sm">
           <span className="w-2 h-2 rounded-full bg-[#D4AF37] animate-pulse" />
@@ -256,7 +256,7 @@ export default function Box3DCustomizer() {
       </div>
 
       {/* Right Sidebar: Configurator & Pricing Engine */}
-      <div className="w-full lg:w-96 bg-white border-l border-[#E8E2D5] p-6 lg:p-8 flex flex-col justify-between overflow-y-auto">
+      <div className="w-full lg:w-96 bg-white border-t lg:border-t-0 lg:border-l border-[#E8E2D5] p-6 lg:p-8 flex flex-col justify-between overflow-y-auto custom-scrollbar">
         <div className="space-y-6">
           <div>
             <span className="text-xs font-bold text-[#D4AF37] uppercase tracking-wider block">

@@ -340,14 +340,15 @@ export default function AdminDashboardPage() {
         </div>
 
         {/* Search */}
-        <div className="relative min-w-[220px]">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8C8270]" />
+        <div className="relative min-w-[240px]">
+          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#6B6354]" aria-hidden="true" />
           <input
             type="text"
+            aria-label="Search orders by order number, customer name, or phone"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search order #, customer, phone..."
-            className="w-full pl-9 pr-3 py-1.5 text-xs rounded-lg border border-[#DCD5C5] bg-white focus:outline-none focus:border-[#12161A]"
+            className="input-atelier pl-9 pr-3 py-1.5 text-xs"
           />
         </div>
       </div>
@@ -368,10 +369,24 @@ export default function AdminDashboardPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#E8E2D5]">
-              {filteredOrders.length === 0 ? (
+              {loading ? (
+                Array.from({ length: 4 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td colSpan={7} className="py-4 px-4">
+                      <div className="h-8 rounded-lg skeleton-shimmer w-full" />
+                    </td>
+                  </tr>
+                ))
+              ) : filteredOrders.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-[#8C8270]">
-                    No orders matching selected stage.
+                  <td colSpan={7} className="py-12 text-center">
+                    <div className="inline-flex flex-col items-center gap-2 text-[#6B6354]">
+                      <Search size={24} className="text-[#B38F4D]" aria-hidden="true" />
+                      <p className="font-serif font-semibold text-sm text-[#12161A]">
+                        No orders matching selected stage
+                      </p>
+                      <p className="text-xs">Try clearing your search query or switching pipeline tabs.</p>
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -449,21 +464,39 @@ export default function AdminDashboardPage() {
                       )}
                     </td>
 
-                    {/* Pipeline Stage Select */}
+                    {/* Pipeline Stage Badge & Select */}
                     <td className="py-3.5 px-4">
-                      <select
-                        value={ord.status}
-                        onChange={(e) => handleUpdateStatus(ord.orderNumber, e.target.value)}
-                        className="px-2 py-1 rounded border border-[#DCD5C5] text-xs font-semibold bg-white text-[#12161A]"
-                      >
-                        <option value="PLACED">Placed</option>
-                        <option value="PAID">Paid</option>
-                        <option value="PROOFING">Proofing</option>
-                        <option value="PRINTING">Printing</option>
-                        <option value="FINISHING">Finishing</option>
-                        <option value="SHIPPED">Shipped</option>
-                        <option value="DELIVERED">Delivered</option>
-                      </select>
+                      <div className="flex flex-col gap-1.5 items-start">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                            ord.status === "SHIPPED" || ord.status === "DELIVERED"
+                              ? "bg-emerald-100 text-emerald-800"
+                              : ord.status === "PRINTING" || ord.status === "FINISHING"
+                              ? "bg-indigo-100 text-indigo-800"
+                              : ord.status === "PROOFING"
+                              ? "bg-amber-100 text-amber-800"
+                              : ord.status === "PAID"
+                              ? "bg-sky-100 text-sky-800"
+                              : "bg-stone-100 text-stone-700"
+                          }`}
+                        >
+                          {ord.status}
+                        </span>
+                        <select
+                          aria-label={`Update status for order ${ord.orderNumber}`}
+                          value={ord.status}
+                          onChange={(e) => handleUpdateStatus(ord.orderNumber, e.target.value)}
+                          className="px-2 py-1 rounded-md border border-[#DCD5C5] text-xs font-semibold bg-white text-[#12161A] hover:border-[#B38F4D] transition"
+                        >
+                          <option value="PLACED">Placed</option>
+                          <option value="PAID">Paid</option>
+                          <option value="PROOFING">Proofing</option>
+                          <option value="PRINTING">Printing</option>
+                          <option value="FINISHING">Finishing</option>
+                          <option value="SHIPPED">Shipped</option>
+                          <option value="DELIVERED">Delivered</option>
+                        </select>
+                      </div>
                     </td>
 
                     {/* Actions */}

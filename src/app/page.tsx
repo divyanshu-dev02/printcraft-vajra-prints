@@ -69,74 +69,155 @@ export default function HomePage() {
       <Background3D />
 
       {/* Hero Section */}
-      <section className="relative pt-24 pb-20 md:pt-32 md:pb-28 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <section className="relative pt-16 pb-16 md:pt-24 md:pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         <div className="max-w-3xl">
           {/* Atelier Badge */}
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#12161A]/5 border border-[#12161A]/10 text-xs font-semibold uppercase tracking-wider text-[#12161A] mb-6 backdrop-blur-sm">
-            <span className="w-2 h-2 rounded-full bg-[#D4AF37]" />
+            <span className="w-2 h-2 rounded-full bg-[#D4AF37]" aria-hidden="true" />
             <span>Cottonpet, Bengaluru · Vajra Prints (Prop. Gangadhara / Ganesh)</span>
           </div>
 
-          <h1 className="text-4xl sm:text-5xl md:text-6xl font-serif font-bold text-[#12161A] tracking-tight leading-[1.12]">
+          <h1 className="text-4xl sm:text-5xl md:text-6xl font-serif font-bold text-[#12161A] tracking-tight leading-[1.1]">
             PrintCraft{" "}
             <span className="gold-gradient-text italic font-normal">
               by Vajra Prints.
             </span>
           </h1>
 
-          <p className="mt-6 text-lg sm:text-xl text-[#5A5346] leading-relaxed font-normal">
-            Bespoke wedding cards & customized envelopes, precision laser engraving & cutting,
+          <p className="mt-6 text-base sm:text-xl text-[#4A4338] leading-relaxed font-normal">
+            Bespoke wedding cards &amp; customized envelopes, precision laser engraving &amp; cutting,
             custom metallic name plates (Gold, Silver, Copper, Pink), business visiting cards,
             ceremonial invitations, official certificates, and multi-fold corporate brochures.
           </p>
 
           {/* Action CTAs */}
-          <div className="mt-8 flex flex-wrap items-center gap-4">
+          <div className="mt-8 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-3.5">
             <Link
               href="/editor"
-              className="inline-flex items-center gap-2.5 px-6 py-3.5 text-sm uppercase tracking-wider font-semibold bg-[#12161A] text-[#FDFBF7] rounded-md hover:bg-neutral-800 transition shadow-lg border border-[#D4AF37]/50 group"
+              className="btn-primary px-6 py-3.5 text-sm uppercase tracking-wider group"
             >
-              <Sparkles size={18} className="text-[#D4AF37] group-hover:rotate-12 transition" />
+              <Sparkles size={18} className="text-[#D4AF37] group-hover:rotate-12 transition-transform" aria-hidden="true" />
               <span>Launch 2D Design Studio</span>
-              <ArrowRight size={16} />
+              <ArrowRight size={16} aria-hidden="true" />
             </Link>
 
             <Link
               href="/customizer/box"
-              className="inline-flex items-center gap-2 px-5 py-3.5 text-sm uppercase tracking-wider font-semibold bg-white/80 hover:bg-white text-[#12161A] rounded-md border border-[#E5DEC9] transition shadow-sm backdrop-blur-sm"
+              className="btn-secondary px-5 py-3.5 text-sm uppercase tracking-wider backdrop-blur-sm"
             >
-              <Box size={18} className="text-[#8C8270]" />
+              <Box size={18} className="text-[#6B6354]" aria-hidden="true" />
               <span>3D Custom Box Wrapper</span>
             </Link>
 
             <Link
               href="/laser-cutting"
-              className="inline-flex items-center gap-2 px-5 py-3.5 text-sm uppercase tracking-wider font-semibold bg-white/80 hover:bg-white text-[#12161A] rounded-md border border-[#E5DEC9] transition shadow-sm backdrop-blur-sm"
+              className="btn-secondary px-5 py-3.5 text-sm uppercase tracking-wider backdrop-blur-sm"
             >
-              <Scissors size={18} className="text-[#8C8270]" />
+              <Scissors size={18} className="text-[#6B6354]" aria-hidden="true" />
               <span>Laser Cutting Engine</span>
             </Link>
           </div>
 
           {/* Heritage Metrics */}
-          <div className="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-4 pt-8 border-t border-[#E8E2D5]/80">
+          <div className="mt-12 grid grid-cols-2 sm:grid-cols-4 gap-6 pt-8 border-t border-[#E8E2D5]/80">
             <div className="space-y-1">
               <span className="text-2xl font-serif font-bold text-[#12161A]">300 DPI</span>
-              <p className="text-xs text-[#8C8270]">Certified Prepress + 3mm Bleed</p>
+              <p className="text-xs text-[#6B6354]">Certified Prepress + 3mm Bleed</p>
             </div>
             <div className="space-y-1">
               <span className="text-2xl font-serif font-bold text-[#12161A]">400-600</span>
-              <p className="text-xs text-[#8C8270]">GSM European Cotton Stock</p>
+              <p className="text-xs text-[#6B6354]">GSM European Cotton Stock</p>
             </div>
             <div className="space-y-1">
               <span className="text-2xl font-serif font-bold text-[#12161A]">0.1 mm</span>
-              <p className="text-xs text-[#8C8270]">CO2 Vector Laser Precision</p>
+              <p className="text-xs text-[#6B6354]">CO2 Vector Laser Precision</p>
             </div>
             <div className="space-y-1">
               <span className="text-2xl font-serif font-bold text-[#12161A]">24-48 Hr</span>
-              <p className="text-xs text-[#8C8270]">Bengaluru Rush Turnaround</p>
+              <p className="text-xs text-[#6B6354]">Bengaluru Rush Turnaround</p>
             </div>
           </div>
+        </div>
+      </section>
+
+      {/* Core Services Grid */}
+      <section aria-labelledby="services-heading" className="py-10 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+          <div>
+            <span className="text-xs uppercase tracking-widest text-[#B38F4D] font-semibold">
+              Atelier Capabilities
+            </span>
+            <h2 id="services-heading" className="text-2xl sm:text-3xl font-serif font-bold text-[#12161A] mt-1">
+              Everything You Need to Print &amp; Fabricate
+            </h2>
+          </div>
+          <Link
+            href="/products"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#12161A] hover:text-[#B38F4D] transition"
+          >
+            <span>Browse Full Catalog</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </Link>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+          {[
+            {
+              title: "Wedding Cards",
+              desc: "Foil-stamped suites & custom envelopes",
+              href: "/editor?category=WEDDING_CARD",
+              icon: Sparkles,
+            },
+            {
+              title: "Visiting Cards",
+              desc: "400–600 GSM cotton & velvet matte",
+              href: "/editor?category=VISITING_CARD",
+              icon: Layers,
+            },
+            {
+              title: "Certificates",
+              desc: "Parchment, gold seals & crisp typography",
+              href: "/editor?category=CERTIFICATE",
+              icon: ShieldCheck,
+            },
+            {
+              title: "3D Packaging",
+              desc: "Interactive rigid box & wrapper preview",
+              href: "/customizer/box",
+              icon: Box,
+            },
+            {
+              title: "Laser Cutting",
+              desc: "Acrylic, wood & brass SVG perimeter pricing",
+              href: "/laser-cutting",
+              icon: Scissors,
+            },
+          ].map((service) => {
+            const Icon = service.icon;
+            return (
+              <Link
+                key={service.title}
+                href={service.href}
+                className="card-luxury rounded-2xl p-5 flex flex-col justify-between group"
+              >
+                <div>
+                  <div className="w-10 h-10 rounded-xl bg-[#12161A] text-[#D4AF37] flex items-center justify-center mb-4 group-hover:scale-105 transition-transform">
+                    <Icon size={18} aria-hidden="true" />
+                  </div>
+                  <h3 className="font-serif font-bold text-base text-[#12161A] group-hover:text-[#B38F4D] transition-colors">
+                    {service.title}
+                  </h3>
+                  <p className="text-xs text-[#5A5346] mt-1 leading-relaxed">
+                    {service.desc}
+                  </p>
+                </div>
+                <span className="mt-4 inline-flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wider text-[#12161A]">
+                  <span>Explore</span>
+                  <ChevronRight size={13} className="group-hover:translate-x-0.5 transition-transform" aria-hidden="true" />
+                </span>
+              </Link>
+            );
+          })}
         </div>
       </section>
 
@@ -356,10 +437,11 @@ export default function HomePage() {
               className="card-luxury rounded-2xl overflow-hidden flex flex-col justify-between"
             >
               <div>
-                <div className="aspect-[16/10] overflow-hidden relative group">
+                <div className="aspect-[16/10] overflow-hidden relative group bg-[#F8F5EE]">
                   <img
                     src={prod.imageUrl}
                     alt={prod.name}
+                    loading="lazy"
                     className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-80" />
@@ -381,8 +463,8 @@ export default function HomePage() {
                 </div>
               </div>
 
-              <div className="p-6 pt-0 flex items-center justify-between border-t border-[#E8E2D5]/60 mt-4">
-                <span className="text-xs text-[#8C8270]">
+              <div className="px-6 py-4 flex items-center justify-between border-t border-[#E8E2D5]/60">
+                <span className="text-xs text-[#6B6354]">
                   Trim: {prod.specs.widthMm} x {prod.specs.heightMm} mm
                 </span>
 
@@ -419,6 +501,60 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* How It Works Section */}
+      <section aria-labelledby="how-it-works-heading" className="py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <div className="bg-[#FAF7F0] border border-[#E5DEC9] rounded-3xl p-8 sm:p-10">
+          <div className="text-center max-w-2xl mx-auto mb-10">
+            <span className="text-xs uppercase tracking-widest text-[#B38F4D] font-semibold">
+              Prepress Workflow
+            </span>
+            <h2 id="how-it-works-heading" className="text-2xl sm:text-3xl font-serif font-bold text-[#12161A] mt-1.5">
+              From Digital Canvas to Press-Ready Delivery
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {[
+              {
+                step: "01",
+                title: "Choose & Configure",
+                desc: "Pick your stationery, packaging box, or laser material and get instant tier pricing.",
+              },
+              {
+                step: "02",
+                title: "Design in 2D / 3D",
+                desc: "Customize templates with 3mm bleed guides or preview artwork wrapped live on a 3D box.",
+              },
+              {
+                step: "03",
+                title: "Approve Proof",
+                desc: "Our Cottonpet prepress team sends a digital proof for sign-off before ink hits paper.",
+              },
+              {
+                step: "04",
+                title: "Print & Deliver",
+                desc: "Foil-stamped, laser-cut, and dispatched across Bengaluru & India with live tracking.",
+              },
+            ].map((item) => (
+              <div
+                key={item.step}
+                className="bg-white rounded-2xl p-5 border border-[#E8E2D5] shadow-2xs"
+              >
+                <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-[#12161A] text-[#D4AF37] text-xs font-mono font-bold mb-3">
+                  {item.step}
+                </span>
+                <h3 className="font-serif font-bold text-base text-[#12161A]">
+                  {item.title}
+                </h3>
+                <p className="text-xs text-[#5A5346] mt-1.5 leading-relaxed">
+                  {item.desc}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
       {/* Local Cottonpet Studio Walk-in & Consultation Section */}
       <section className="py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         <div className="bg-[#12161A] text-[#FDFBF7] rounded-3xl p-8 sm:p-14 relative overflow-hidden border border-[#D4AF37]/30 shadow-2xl">
@@ -429,7 +565,7 @@ export default function HomePage() {
             <h2 className="text-3xl sm:text-4xl md:text-5xl font-serif font-bold text-white leading-tight">
               Consult with Gangadhara / Ganesh at Vajra Prints
             </h2>
-            <p className="text-sm sm:text-base text-[#A29780] leading-relaxed">
+            <p className="text-sm sm:text-base text-[#C2B8A3] leading-relaxed">
               Touch physical paper swatch books, inspect metallic name plates in Gold, Silver, Copper,
               and Pink, test laser engraving kerf samples, or approve your wedding invitation proofs in person.
             </p>
