@@ -6,10 +6,11 @@ interface BagUiState {
   isOpen: boolean;
   activeTab: BagDrawerTab;
   appliedCoupon: string | null;
+  appliedDiscount: number;
   openDrawer: (tab?: BagDrawerTab) => void;
   closeDrawer: () => void;
   setActiveTab: (tab: BagDrawerTab) => void;
-  setAppliedCoupon: (code: string | null) => void;
+  setAppliedCoupon: (code: string | null, discountAmount?: number) => void;
 }
 
 export const PROMO_CODES: Record<
@@ -35,8 +36,13 @@ export const useBagUiStore = create<BagUiState>((set) => ({
   isOpen: false,
   activeTab: "BAG",
   appliedCoupon: null,
+  appliedDiscount: 0,
   openDrawer: (tab = "BAG") => set({ isOpen: true, activeTab: tab }),
   closeDrawer: () => set({ isOpen: false }),
   setActiveTab: (tab) => set({ activeTab: tab }),
-  setAppliedCoupon: (code) => set({ appliedCoupon: code ? code.toUpperCase() : null }),
+  setAppliedCoupon: (code, discountAmount = 0) =>
+    set({
+      appliedCoupon: code ? code.toUpperCase() : null,
+      appliedDiscount: code ? discountAmount : 0,
+    }),
 }));

@@ -6,7 +6,6 @@ import { useCartStore } from "@/store/useCartStore";
 import { useWishlistStore } from "@/store/useWishlistStore";
 import {
   useBagUiStore,
-  PROMO_CODES,
   calculateCouponDiscount,
 } from "@/store/useBagUiStore";
 import {
@@ -37,8 +36,9 @@ export default function CartPage() {
     getShipping,
   } = useCartStore();
   const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
-  const { appliedCoupon, setAppliedCoupon } = useBagUiStore();
+  const { appliedCoupon, appliedDiscount, setAppliedCoupon } = useBagUiStore();
   const [couponInput, setCouponInput] = useState("");
+  const [verifyingCoupon, setVerifyingCoupon] = useState(false);
   const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (!mounted) {
@@ -57,7 +57,9 @@ export default function CartPage() {
   }
 
   const subtotal = getSubtotal();
-  const discount = calculateCouponDiscount(subtotal, appliedCoupon);
+  const discount = appliedCoupon
+    ? appliedDiscount || calculateCouponDiscount(subtotal, appliedCoupon)
+    : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
   const tax = Math.round(discountedSubtotal * 0.18);
   const shipping = getShipping();
@@ -65,27 +67,37 @@ export default function CartPage() {
   const freeShippingThreshold = 2000;
   const freeShippingRemaining = Math.max(0, freeShippingThreshold - subtotal);
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = couponInput.trim().toUpperCase();
-    const promo = PROMO_CODES[code];
-    if (!promo) {
-      setCouponFeedback({
-        ok: false,
-        text: "Invalid code. Try VAJRA10, WELCOME150, or BULK500.",
+    if (!code) return;
+    setVerifyingCoupon(true);
+    setCouponFeedback(null);
+    try {
+      const res = await fetch("/api/shop/coupons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, subtotal }),
       });
-      return;
-    }
-    if (subtotal < promo.minSubtotal) {
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setCouponFeedback({
+          ok: false,
+          text: data.error || "Invalid or inapplicable coupon code.",
+        });
+        return;
+      }
+      setAppliedCoupon(data.coupon.code, data.discountAmount);
       setCouponFeedback({
-        ok: false,
-        text: `Minimum subtotal of ₹${promo.minSubtotal.toLocaleString("en-IN")} required for ${code}.`,
+        ok: true,
+        text: `${data.coupon.code} verified & applied! (-₹${data.discountAmount.toLocaleString("en-IN")})`,
       });
-      return;
+      setCouponInput("");
+    } catch {
+      setCouponFeedback({ ok: false, text: "Failed to verify coupon. Please retry." });
+    } finally {
+      setVerifyingCoupon(false);
     }
-    setAppliedCoupon(code);
-    setCouponFeedback({ ok: true, text: `${code} applied! (${promo.label})` });
-    setCouponInput("");
   };
 
   if (items.length === 0) {
@@ -290,9 +302,10 @@ export default function CartPage() {
               />
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg bg-[#12161A] text-[#FDFBF7] text-xs font-semibold uppercase tracking-wider hover:bg-neutral-800 transition"
+                disabled={verifyingCoupon}
+                className="px-4 py-2 rounded-lg bg-[#12161A] text-[#FDFBF7] text-xs font-semibold uppercase tracking-wider hover:bg-neutral-800 transition disabled:opacity-50"
               >
-                Apply
+                {verifyingCoupon ? "Checking..." : "Apply"}
               </button>
             </form>
             {appliedCoupon && (

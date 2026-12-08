@@ -6,10 +6,10 @@ import { useCartStore } from "@/store/useCartStore";
 import { useWishlistStore } from "@/store/useWishlistStore";
 import {
   useBagUiStore,
-  PROMO_CODES,
   calculateCouponDiscount,
 } from "@/store/useBagUiStore";
 import { INITIAL_PRODUCTS } from "@/lib/mockData";
+import { SHOP_PRODUCTS } from "@/lib/shopCatalogData";
 import {
   ShoppingBag,
   Heart,
@@ -35,6 +35,7 @@ export default function BagDrawer() {
     isOpen,
     activeTab,
     appliedCoupon,
+    appliedDiscount,
     closeDrawer,
     setActiveTab,
     setAppliedCoupon,
@@ -45,6 +46,7 @@ export default function BagDrawer() {
   const { wishlistIds, removeFromWishlist } = useWishlistStore();
 
   const [couponInput, setCouponInput] = useState("");
+  const [verifyingCoupon, setVerifyingCoupon] = useState(false);
   const [couponMsg, setCouponMsg] = useState<{ ok: boolean; text: string } | null>(
     null
   );
@@ -52,7 +54,9 @@ export default function BagDrawer() {
   if (!mounted || !isOpen) return null;
 
   const subtotal = getSubtotal();
-  const discount = calculateCouponDiscount(subtotal, appliedCoupon);
+  const discount = appliedCoupon
+    ? appliedDiscount || calculateCouponDiscount(subtotal, appliedCoupon)
+    : 0;
   const discountedSubtotal = Math.max(0, subtotal - discount);
   const tax = Math.round(discountedSubtotal * 0.18);
   const shipping = getShipping();
@@ -62,40 +66,69 @@ export default function BagDrawer() {
   const freeShippingRemaining = Math.max(0, freeShippingThreshold - subtotal);
   const shippingProgress = Math.min(100, Math.round((subtotal / freeShippingThreshold) * 100));
 
-  const wishlistedProducts = INITIAL_PRODUCTS.filter((p) =>
-    wishlistIds.includes(p.id)
-  );
+  const wishlistedProducts = [
+    ...SHOP_PRODUCTS.filter((p) => wishlistIds.includes(p.id)).map((p) => ({
+      id: p.id,
+      slug: `/shop/${p.slug}`,
+      name: p.name,
+      imageUrl: p.images[0]?.url || "",
+      basePrice: p.basePrice,
+      minQuantity: p.minQuantity,
+      category: p.categorySlug.toUpperCase(),
+      defaultOptions: p.variants[0]
+        ? ({
+            size: p.variants[0].sizeLabel,
+            paper: p.variants[0].paperLabel,
+            finish: p.variants[0].finishLabel,
+          } as Record<string, string>)
+        : ({} as Record<string, string>),
+    })),
+    ...INITIAL_PRODUCTS.filter((p) => wishlistIds.includes(p.id)).map((p) => ({
+      id: p.id,
+      slug: `/products/${p.slug}`,
+      name: p.name,
+      imageUrl: p.imageUrl,
+      basePrice: p.basePrice,
+      minQuantity: p.minQuantity,
+      category: p.category,
+      defaultOptions: {} as Record<string, string>,
+    })),
+  ];
 
-  const handleApplyCoupon = (e: React.FormEvent) => {
+  const handleApplyCoupon = async (e: React.FormEvent) => {
     e.preventDefault();
     const code = couponInput.trim().toUpperCase();
-    const promo = PROMO_CODES[code];
-    if (!promo) {
-      setCouponMsg({
-        ok: false,
-        text: "Invalid code. Try VAJRA10, WELCOME150, or BULK500.",
+    if (!code) return;
+    setVerifyingCoupon(true);
+    setCouponMsg(null);
+    try {
+      const res = await fetch("/api/shop/coupons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, subtotal }),
       });
-      return;
-    }
-    if (subtotal < promo.minSubtotal) {
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setCouponMsg({
+          ok: false,
+          text: data.error || "Invalid or inapplicable coupon code.",
+        });
+        return;
+      }
+      setAppliedCoupon(data.coupon.code, data.discountAmount);
       setCouponMsg({
-        ok: false,
-        text: `Add ₹${(promo.minSubtotal - subtotal).toLocaleString("en-IN")} more to unlock ${code}.`,
+        ok: true,
+        text: `${data.coupon.code} verified & applied! (-₹${data.discountAmount.toLocaleString("en-IN")})`,
       });
-      return;
+      setCouponInput("");
+    } catch {
+      setCouponMsg({ ok: false, text: "Could not verify coupon right now." });
+    } finally {
+      setVerifyingCoupon(false);
     }
-    setAppliedCoupon(code);
-    setCouponMsg({ ok: true, text: `${code} applied! (${promo.label})` });
-    setCouponInput("");
   };
 
-  const handleMoveToBag = (productId: string) => {
-    const prod = INITIAL_PRODUCTS.find((p) => p.id === productId);
-    if (!prod) return;
-    const defaultOptions: Record<string, string> = {};
-    prod.options.forEach((opt) => {
-      if (opt.choices.length > 0) defaultOptions[opt.type] = opt.choices[0].value;
-    });
+  const handleMoveToBag = (prod: (typeof wishlistedProducts)[number]) => {
     addItem({
       productId: prod.id,
       productName: prod.name,
@@ -104,7 +137,7 @@ export default function BagDrawer() {
       quantity: prod.minQuantity,
       unitPrice: prod.basePrice,
       totalPrice: prod.basePrice * prod.minQuantity,
-      selectedOptions: defaultOptions,
+      selectedOptions: prod.defaultOptions,
     });
     removeFromWishlist(prod.id);
     setActiveTab("BAG");
@@ -307,9 +340,10 @@ export default function BagDrawer() {
                     </div>
                     <button
                       type="submit"
-                      className="px-3.5 py-1.5 rounded-lg bg-[#ECE6D8] hover:bg-[#D4AF37] text-[#12161A] text-xs font-semibold transition"
+                      disabled={verifyingCoupon}
+                      className="px-3.5 py-1.5 rounded-lg bg-[#ECE6D8] hover:bg-[#D4AF37] text-[#12161A] text-xs font-semibold transition disabled:opacity-50"
                     >
-                      Apply
+                      {verifyingCoupon ? "..." : "Apply"}
                     </button>
                   </div>
                   {appliedCoupon && (
@@ -413,7 +447,7 @@ export default function BagDrawer() {
                   className="bg-white p-3.5 rounded-xl border border-[#E8E2D5] flex gap-3.5 shadow-2xs"
                 >
                   <Link
-                    href={`/products/${prod.slug}`}
+                    href={prod.slug}
                     onClick={closeDrawer}
                     className="w-16 h-16 rounded-lg overflow-hidden bg-[#F8F5EE] border border-[#E8E2D5] shrink-0"
                   >
@@ -426,7 +460,7 @@ export default function BagDrawer() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between gap-2">
                       <Link
-                        href={`/products/${prod.slug}`}
+                        href={prod.slug}
                         onClick={closeDrawer}
                         className="font-serif font-bold text-sm text-[#12161A] truncate hover:text-[#B38F4D]"
                       >
@@ -447,7 +481,7 @@ export default function BagDrawer() {
                       </span>
                     </p>
                     <button
-                      onClick={() => handleMoveToBag(prod.id)}
+                      onClick={() => handleMoveToBag(prod)}
                       className="mt-2.5 w-full py-1.5 px-3 rounded-lg bg-[#12161A] text-[#FDFBF7] text-[11px] font-semibold uppercase tracking-wider hover:bg-neutral-800 transition"
                     >
                       Move to Bag
