@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useSyncExternalStore } from "react";
+import Link from "next/link";
 import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useCartStore } from "@/store/useCartStore";
@@ -208,11 +209,24 @@ export default function CheckoutPage() {
   };
 
   return (
-    <div className="min-h-screen py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div className="min-h-screen py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
       <Script
         src="https://checkout.razorpay.com/v1/checkout.js"
         strategy="afterInteractive"
       />
+
+      {/* Myntra-style 3-Step Bag Progress Bar */}
+      <div className="flex items-center justify-center gap-3 sm:gap-6 text-[11px] font-bold uppercase tracking-widest mb-10 pb-6 border-b border-[#E8E2D5]">
+        <Link href="/cart" className="text-emerald-700 hover:underline pb-1">
+          1. Bag ✓
+        </Link>
+        <span className="w-8 sm:w-16 h-px bg-[#D4AF37]" />
+        <span className="text-[#12161A] border-b-2 border-[#D4AF37] pb-1">
+          2. Address &amp; Review
+        </span>
+        <span className="w-8 sm:w-16 h-px bg-[#DCD5C5]" />
+        <span className="text-[#8C8270] pb-1">3. Payment</span>
+      </div>
 
       <div className="max-w-3xl mb-10">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#12161A]/5 border border-[#12161A]/10 text-xs font-semibold uppercase tracking-wider text-[#12161A] mb-3">
@@ -411,6 +425,45 @@ export default function CheckoutPage() {
                   className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7] text-center font-mono"
                 />
               </div>
+            </div>
+          </div>
+
+          {/* 3. Review Order Items (Myntra-style Order Review) */}
+          <div className="bg-white p-6 sm:p-8 rounded-2xl border border-[#E8E2D5] shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-[#E8E2D5] pb-2">
+              <h2 className="font-serif font-bold text-lg text-[#12161A]">
+                3. Review Order Items ({items.length})
+              </h2>
+              <Link href="/cart" className="text-xs font-semibold text-[#B38F4D] hover:underline">
+                Edit Bag
+              </Link>
+            </div>
+            <div className="divide-y divide-[#E8E2D5]">
+              {items.map((item) => (
+                <div key={item.id} className="py-3 flex items-center justify-between gap-4">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <img
+                      src={item.designSnapshot?.previewUrl || item.productImage}
+                      alt={item.productName}
+                      className="w-12 h-12 rounded-lg object-cover border border-[#E8E2D5] shrink-0"
+                    />
+                    <div className="min-w-0">
+                      <p className="font-serif font-bold text-sm text-[#12161A] truncate">
+                        {item.productName}
+                      </p>
+                      <p className="text-[11px] text-[#6B6354] truncate">
+                        Qty: {item.quantity} •{" "}
+                        {Object.entries(item.selectedOptions)
+                          .map(([k, v]) => `${k}: ${v}`)
+                          .join(", ") || item.category.replace("_", " ")}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="font-serif font-bold text-sm text-[#12161A] shrink-0">
+                    ₹{item.totalPrice.toLocaleString("en-IN")}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
 

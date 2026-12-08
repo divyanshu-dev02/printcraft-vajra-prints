@@ -1,8 +1,14 @@
 "use client";
 
-import React, { useSyncExternalStore } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useCartStore } from "@/store/useCartStore";
+import { useWishlistStore } from "@/store/useWishlistStore";
+import {
+  useBagUiStore,
+  PROMO_CODES,
+  calculateCouponDiscount,
+} from "@/store/useBagUiStore";
 import {
   ShoppingBag,
   Trash2,
@@ -12,6 +18,9 @@ import {
   ShieldCheck,
   Truck,
   Sparkles,
+  Tag,
+  Heart,
+  Check,
 } from "@/components/ui/icons";
 
 export default function CartPage() {
@@ -25,10 +34,12 @@ export default function CartPage() {
     removeItem,
     updateQuantity,
     getSubtotal,
-    getTax,
     getShipping,
-    getTotal,
   } = useCartStore();
+  const toggleWishlist = useWishlistStore((state) => state.toggleWishlist);
+  const { appliedCoupon, setAppliedCoupon } = useBagUiStore();
+  const [couponInput, setCouponInput] = useState("");
+  const [couponFeedback, setCouponFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (!mounted) {
     return (
@@ -46,11 +57,36 @@ export default function CartPage() {
   }
 
   const subtotal = getSubtotal();
-  const tax = getTax();
+  const discount = calculateCouponDiscount(subtotal, appliedCoupon);
+  const discountedSubtotal = Math.max(0, subtotal - discount);
+  const tax = Math.round(discountedSubtotal * 0.18);
   const shipping = getShipping();
-  const total = getTotal();
+  const total = discountedSubtotal + tax + shipping;
   const freeShippingThreshold = 2000;
   const freeShippingRemaining = Math.max(0, freeShippingThreshold - subtotal);
+
+  const handleApplyCoupon = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = couponInput.trim().toUpperCase();
+    const promo = PROMO_CODES[code];
+    if (!promo) {
+      setCouponFeedback({
+        ok: false,
+        text: "Invalid code. Try VAJRA10, WELCOME150, or BULK500.",
+      });
+      return;
+    }
+    if (subtotal < promo.minSubtotal) {
+      setCouponFeedback({
+        ok: false,
+        text: `Minimum subtotal of ₹${promo.minSubtotal.toLocaleString("en-IN")} required for ${code}.`,
+      });
+      return;
+    }
+    setAppliedCoupon(code);
+    setCouponFeedback({ ok: true, text: `${code} applied! (${promo.label})` });
+    setCouponInput("");
+  };
 
   if (items.length === 0) {
     return (
@@ -84,7 +120,20 @@ export default function CartPage() {
   }
 
   return (
-    <div className="min-h-screen py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+    <div className="min-h-screen py-12 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      {/* Myntra-style 3-Step Bag Progress Bar */}
+      <div className="flex items-center justify-center gap-3 sm:gap-6 text-[11px] font-bold uppercase tracking-widest mb-10 pb-6 border-b border-[#E8E2D5]">
+        <span className="text-[#12161A] border-b-2 border-[#D4AF37] pb-1">
+          1. Bag
+        </span>
+        <span className="w-8 sm:w-16 h-px bg-[#DCD5C5]" />
+        <Link href="/checkout" className="text-[#8C8270] hover:text-[#12161A] pb-1">
+          2. Address &amp; Review
+        </Link>
+        <span className="w-8 sm:w-16 h-px bg-[#DCD5C5]" />
+        <span className="text-[#8C8270] pb-1">3. Payment</span>
+      </div>
+
       <div className="max-w-3xl mb-10">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#12161A]/5 border border-[#12161A]/10 text-xs font-semibold uppercase tracking-wider text-[#12161A] mb-3">
           <span className="w-2 h-2 rounded-full bg-[#D4AF37]" />
@@ -192,21 +241,84 @@ export default function CartPage() {
                   </span>
                 </div>
 
-                {/* Remove Item */}
-                <button
-                  onClick={() => removeItem(item.id)}
-                  className="p-2 text-neutral-400 hover:text-red-600 transition"
-                  title="Remove from cart"
-                >
-                  <Trash2 size={16} />
-                </button>
+                {/* Move to Wishlist & Remove Item */}
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleWishlist(item.productId);
+                      removeItem(item.id);
+                    }}
+                    className="p-2 text-neutral-500 hover:text-[#D4AF37] transition"
+                    title="Move to Wishlist"
+                    aria-label="Move to Wishlist"
+                  >
+                    <Heart size={16} />
+                  </button>
+                  <button
+                    onClick={() => removeItem(item.id)}
+                    className="p-2 text-neutral-400 hover:text-red-600 transition"
+                    title="Remove from cart"
+                    aria-label="Remove from cart"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
               </div>
             </div>
           ))}
         </div>
 
-        {/* Right Column: Order Summary & Checkout Action */}
+        {/* Right Column: Coupons, Order Summary & Checkout Action */}
         <div className="lg:col-span-4 space-y-6">
+          {/* Promo / Coupon Box */}
+          <div className="bg-white p-5 rounded-2xl border border-[#E8E2D5] shadow-sm space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider text-[#12161A] inline-flex items-center gap-1.5">
+                <Tag size={14} className="text-[#D4AF37]" />
+                <span>Apply Promo Code</span>
+              </span>
+              <span className="text-[10px] font-mono text-[#6B6354]">VAJRA10 • BULK500</span>
+            </div>
+            <form onSubmit={handleApplyCoupon} className="flex gap-2">
+              <input
+                type="text"
+                value={couponInput}
+                onChange={(e) => setCouponInput(e.target.value)}
+                placeholder="Enter code (e.g. VAJRA10)"
+                className="input-atelier text-xs uppercase flex-1"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-[#12161A] text-[#FDFBF7] text-xs font-semibold uppercase tracking-wider hover:bg-neutral-800 transition"
+              >
+                Apply
+              </button>
+            </form>
+            {appliedCoupon && (
+              <div className="flex items-center justify-between text-xs text-emerald-700 font-semibold bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
+                <span className="inline-flex items-center gap-1">
+                  <Check size={13} /> {appliedCoupon} (-₹{discount.toLocaleString("en-IN")})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAppliedCoupon(null);
+                    setCouponFeedback(null);
+                  }}
+                  className="text-rose-600 hover:underline text-[11px]"
+                >
+                  Remove
+                </button>
+              </div>
+            )}
+            {couponFeedback && !appliedCoupon && (
+              <p className={`text-xs ${couponFeedback.ok ? "text-emerald-700" : "text-rose-600"}`}>
+                {couponFeedback.text}
+              </p>
+            )}
+          </div>
+
           <div className="bg-[#FAF7F0] p-6 sm:p-8 rounded-2xl border border-[#E5DEC9] shadow-md space-y-5">
             <h2 className="font-serif font-bold text-xl text-[#12161A] border-b border-[#E8E2D5] pb-3">
               Order Investment Summary
@@ -219,6 +331,12 @@ export default function CartPage() {
                   ₹{subtotal.toLocaleString("en-IN")}
                 </span>
               </div>
+              {discount > 0 && (
+                <div className="flex justify-between text-emerald-700 font-semibold">
+                  <span>Promo Savings ({appliedCoupon}):</span>
+                  <span>-₹{discount.toLocaleString("en-IN")}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span>GST (18% Print Services):</span>
                 <span className="font-semibold text-[#12161A]">

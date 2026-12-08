@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useState, use } from "react";
+import React, { useState, use, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { INITIAL_PRODUCTS } from "@/lib/mockData";
 import { ATELIER_TEMPLATES } from "@/components/editor/templates";
 import { calculateProductPrice } from "@/lib/pricing";
 import { useCartStore } from "@/store/useCartStore";
+import { useWishlistStore } from "@/store/useWishlistStore";
+import { useBagUiStore } from "@/store/useBagUiStore";
 import {
   Sparkles,
   Box,
@@ -17,6 +19,8 @@ import {
   Truck,
   ArrowRight,
   Sliders,
+  Heart,
+  Star,
 } from "@/components/ui/icons";
 
 export default function ProductDetailPage({
@@ -42,10 +46,43 @@ export default function ProductDetailPage({
     return initial;
   });
 
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const [quantity, setQuantity] = useState(product.minQuantity * 2);
-  const [addedToast, setAddedToast] = useState(false);
+  const [addedToBag, setAddedToBag] = useState(false);
+  const [pincode, setPincode] = useState("560053");
+  const [deliveryEstimate, setDeliveryEstimate] = useState<string | null>(
+    "Express Bengaluru Delivery in 24–48 hrs (Cottonpet Atelier Dispatch)"
+  );
+  const [reviews, setReviews] = useState([
+    {
+      id: "rev-1",
+      author: "Ananya Rao",
+      city: "Bengaluru",
+      rating: 5,
+      comment: "Crisp gold foil finish and accurate 3mm bleed. Proof approval was super smooth!",
+      date: "2 weeks ago",
+    },
+    {
+      id: "rev-2",
+      author: "Vikram Mehta",
+      city: "Mumbai",
+      rating: 5,
+      comment: "Heavyweight stock feels premium. Shiprocket delivery arrived ahead of schedule.",
+      date: "1 month ago",
+    },
+  ]);
+  const [newReviewAuthor, setNewReviewAuthor] = useState("");
+  const [newReviewRating, setNewReviewRating] = useState(5);
+  const [newReviewText, setNewReviewText] = useState("");
 
   const addItemToCart = useCartStore((state) => state.addItem);
+  const { wishlistIds, toggleWishlist } = useWishlistStore();
+  const openDrawer = useBagUiStore((state) => state.openDrawer);
+  const isWishlisted = mounted && wishlistIds.includes(product.id);
 
   const priceBreakdown = calculateProductPrice({
     product,
@@ -69,8 +106,40 @@ export default function ProductDetailPage({
       selectedOptions,
     });
 
-    setAddedToast(true);
-    setTimeout(() => setAddedToast(false), 2500);
+    setAddedToBag(true);
+    openDrawer("BAG");
+  };
+
+  const handleCheckPincode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = pincode.replace(/\D/g, "");
+    if (clean.length !== 6) {
+      setDeliveryEstimate("Please enter a valid 6-digit Indian pincode.");
+      return;
+    }
+    if (clean.startsWith("560")) {
+      setDeliveryEstimate("Express Bengaluru Delivery in 24–48 hrs • Studio Pickup Available");
+    } else {
+      setDeliveryEstimate(`Standard Insured Shiprocket Delivery to ${clean} in 3–5 business days`);
+    }
+  };
+
+  const handleAddReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newReviewAuthor.trim() || !newReviewText.trim()) return;
+    setReviews((prev) => [
+      {
+        id: `rev-${Date.now()}`,
+        author: newReviewAuthor.trim(),
+        city: "Verified Customer",
+        rating: newReviewRating,
+        comment: newReviewText.trim(),
+        date: "Just now",
+      },
+      ...prev,
+    ]);
+    setNewReviewAuthor("");
+    setNewReviewText("");
   };
 
   // Matching curated templates for this product category
@@ -292,13 +361,23 @@ export default function ProductDetailPage({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-              <button
-                onClick={handleAddToCart}
-                className="py-3.5 px-6 bg-[#12161A] text-[#FDFBF7] font-semibold text-xs uppercase tracking-wider rounded-lg hover:bg-neutral-800 transition flex items-center justify-center gap-2 shadow-md"
-              >
-                <ShoppingBag size={16} />
-                <span>Add to Cart</span>
-              </button>
+              {addedToBag ? (
+                <Link
+                  href="/cart"
+                  className="py-3.5 px-6 bg-[#D4AF37] text-[#12161A] font-bold text-xs uppercase tracking-wider rounded-lg hover:bg-amber-400 transition flex items-center justify-center gap-2 shadow-md"
+                >
+                  <span>Go to Cart</span>
+                  <ArrowRight size={16} />
+                </Link>
+              ) : (
+                <button
+                  onClick={handleAddToCart}
+                  className="py-3.5 px-6 bg-[#12161A] text-[#FDFBF7] font-semibold text-xs uppercase tracking-wider rounded-lg hover:bg-neutral-800 transition flex items-center justify-center gap-2 shadow-md"
+                >
+                  <ShoppingBag size={16} />
+                  <span>Add to Bag</span>
+                </button>
+              )}
 
               {product.category === "CUSTOM_BOX" ? (
                 <Link
@@ -327,14 +406,137 @@ export default function ProductDetailPage({
               )}
             </div>
 
-            {addedToast && (
-              <p className="text-center text-xs font-semibold text-emerald-700">
-                ✓ Added to your cart! Ready for checkout or further customization.
-              </p>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() => toggleWishlist(product.id)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#5A5346] hover:text-[#12161A] transition"
+              >
+                <Heart size={15} filled={isWishlisted} className={isWishlisted ? "text-rose-500" : ""} />
+                <span>{isWishlisted ? "Saved in Wishlist" : "Save to Wishlist"}</span>
+              </button>
+
+              {addedToBag && (
+                <Link
+                  href="/checkout"
+                  className="text-xs font-bold text-emerald-700 hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Review Order &amp; Checkout</span>
+                  <ArrowRight size={12} />
+                </Link>
+              )}
+            </div>
+          </div>
+
+          {/* Pincode Delivery Checker (Myntra-style) */}
+          <div className="bg-white p-5 rounded-2xl border border-[#E8E2D5] space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#12161A]">
+              <Truck size={15} className="text-[#D4AF37]" />
+              <span>Delivery &amp; Express Print Options</span>
+            </div>
+            <form onSubmit={handleCheckPincode} className="flex gap-2">
+              <input
+                type="text"
+                maxLength={6}
+                value={pincode}
+                onChange={(e) => setPincode(e.target.value)}
+                placeholder="Enter 6-digit Pincode"
+                className="input-atelier text-xs flex-1"
+              />
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-lg bg-[#12161A] text-[#FDFBF7] text-xs font-semibold uppercase tracking-wider hover:bg-neutral-800 transition"
+              >
+                Check
+              </button>
+            </form>
+            {deliveryEstimate && (
+              <p className="text-xs text-emerald-700 font-medium">{deliveryEstimate}</p>
             )}
           </div>
         </div>
       </div>
+
+      {/* Customer Ratings & Reviews */}
+      <section className="mt-16 pt-12 border-t border-[#E8E2D5]">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+          <div className="lg:col-span-5 space-y-4">
+            <span className="text-xs uppercase tracking-widest text-[#B38F4D] font-semibold">
+              Verified Print Quality
+            </span>
+            <h2 className="text-2xl sm:text-3xl font-serif font-bold text-[#12161A]">
+              Customer Ratings &amp; Reviews
+            </h2>
+            <div className="flex items-center gap-3">
+              <span className="text-4xl font-serif font-bold text-[#12161A]">4.9</span>
+              <div>
+                <div className="flex items-center gap-0.5 text-[#D4AF37]">
+                  {[1, 2, 3, 4, 5].map((s) => (
+                    <Star key={s} size={16} filled />
+                  ))}
+                </div>
+                <p className="text-xs text-[#6B6354] mt-0.5">{reviews.length} Verified Buyer Reviews</p>
+              </div>
+            </div>
+
+            {/* Write a Review */}
+            <form onSubmit={handleAddReview} className="bg-[#FAF7F0] p-5 rounded-2xl border border-[#E5DEC9] space-y-3 mt-4">
+              <h3 className="font-serif font-bold text-sm text-[#12161A]">Write a Review</h3>
+              <input
+                type="text"
+                required
+                value={newReviewAuthor}
+                onChange={(e) => setNewReviewAuthor(e.target.value)}
+                placeholder="Your Name"
+                className="input-atelier text-xs"
+              />
+              <div className="flex items-center gap-2 text-xs text-[#5A5346]">
+                <span>Rating:</span>
+                {[1, 2, 3, 4, 5].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setNewReviewRating(r)}
+                    className="text-[#D4AF37]"
+                    aria-label={`Rate ${r} stars`}
+                  >
+                    <Star size={16} filled={r <= newReviewRating} />
+                  </button>
+                ))}
+              </div>
+              <textarea
+                rows={2}
+                required
+                value={newReviewText}
+                onChange={(e) => setNewReviewText(e.target.value)}
+                placeholder="Share your experience with paper stock, foil finish, or delivery..."
+                className="input-atelier text-xs"
+              />
+              <button type="submit" className="btn-primary px-4 py-2 text-xs uppercase tracking-wider">
+                Submit Review
+              </button>
+            </form>
+          </div>
+
+          <div className="lg:col-span-7 space-y-4">
+            {reviews.map((rev) => (
+              <div key={rev.id} className="bg-white p-5 rounded-2xl border border-[#E8E2D5] space-y-2">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-700 text-white text-[11px] font-bold">
+                      {rev.rating} ★
+                    </span>
+                    <span className="font-semibold text-sm text-[#12161A]">{rev.author}</span>
+                    <span className="text-[11px] text-[#6B6354]">• {rev.city}</span>
+                  </div>
+                  <span className="text-[11px] text-[#8C8270]">{rev.date}</span>
+                </div>
+                <p className="text-xs text-[#5A5346] leading-relaxed">{rev.comment}</p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

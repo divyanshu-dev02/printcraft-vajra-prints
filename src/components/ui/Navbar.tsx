@@ -13,14 +13,19 @@ import {
   Phone,
   ShieldCheck,
   Lock,
+  Heart,
 } from "./icons";
 import { useCartStore } from "@/store/useCartStore";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useWishlistStore } from "@/store/useWishlistStore";
+import { useBagUiStore } from "@/store/useBagUiStore";
 
 export default function Navbar() {
   const pathname = usePathname();
   const { cartsByUser, items, syncToUser } = useCartStore();
   const { currentUser, logout } = useAuthStore();
+  const wishlistCount = useWishlistStore((state) => state.wishlistIds.length);
+  const openDrawer = useBagUiStore((state) => state.openDrawer);
   const [mounted, setMounted] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -187,11 +192,27 @@ export default function Navbar() {
               )
             )}
 
-            {/* Cart */}
-            <Link
-              href="/cart"
+            {/* Wishlist Quick Drawer Button */}
+            <button
+              onClick={() => openDrawer("WISHLIST")}
               className="relative inline-flex items-center justify-center h-9 w-9 rounded-lg hover:bg-[#ECE6D8] text-[#12161A] transition"
-              aria-label="View Cart"
+              aria-label="Open Wishlist"
+              title="Wishlist"
+            >
+              <Heart size={20} filled={mounted && wishlistCount > 0} className={mounted && wishlistCount > 0 ? "text-[#D4AF37]" : ""} />
+              {mounted && wishlistCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-[#12161A] text-[#FDFBF7] text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center shadow-sm">
+                  {wishlistCount}
+                </span>
+              )}
+            </button>
+
+            {/* Cart Quick Bag Drawer Button */}
+            <button
+              onClick={() => openDrawer("BAG")}
+              className="relative inline-flex items-center justify-center h-9 w-9 rounded-lg hover:bg-[#ECE6D8] text-[#12161A] transition"
+              aria-label="Open Shopping Bag"
+              title="View Bag"
             >
               <ShoppingBag size={21} />
               {totalItemsCount > 0 && (
@@ -199,7 +220,7 @@ export default function Navbar() {
                   {totalItemsCount}
                 </span>
               )}
-            </Link>
+            </button>
 
             {/* Mobile Hamburger */}
             <button

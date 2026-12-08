@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { INITIAL_PRODUCTS, Product } from "@/lib/mockData";
+import { useWishlistStore } from "@/store/useWishlistStore";
+import { useCartStore } from "@/store/useCartStore";
+import { useBagUiStore } from "@/store/useBagUiStore";
 import {
   Sparkles,
   ChevronRight,
@@ -10,11 +13,25 @@ import {
   Scissors,
   Check,
   Search,
+  Heart,
+  ShoppingBag,
+  ArrowRight,
 } from "@/components/ui/icons";
 
 export default function ProductsCatalogPage() {
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const [selectedCategory, setSelectedCategory] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"FEATURED" | "PRICE_ASC" | "PRICE_DESC">("FEATURED");
+  const [recentlyAddedIds, setRecentlyAddedIds] = useState<Record<string, boolean>>({});
+
+  const { wishlistIds, toggleWishlist } = useWishlistStore();
+  const addItem = useCartStore((state) => state.addItem);
+  const openDrawer = useBagUiStore((state) => state.openDrawer);
 
   const categories = [
     { label: "All Offerings", value: "ALL" },
@@ -32,7 +49,30 @@ export default function ProductsCatalogPage() {
       product.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       product.description.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesCategory && matchesSearch;
+  }).sort((a, b) => {
+    if (sortBy === "PRICE_ASC") return a.basePrice - b.basePrice;
+    if (sortBy === "PRICE_DESC") return b.basePrice - a.basePrice;
+    return 0;
   });
+
+  const handleQuickAdd = (prod: Product) => {
+    const defaultOptions: Record<string, string> = {};
+    prod.options.forEach((opt) => {
+      if (opt.choices.length > 0) defaultOptions[opt.type] = opt.choices[0].value;
+    });
+    addItem({
+      productId: prod.id,
+      productName: prod.name,
+      productImage: prod.imageUrl,
+      category: prod.category,
+      quantity: prod.minQuantity,
+      unitPrice: prod.basePrice,
+      totalPrice: prod.basePrice * prod.minQuantity,
+      selectedOptions: defaultOptions,
+    });
+    setRecentlyAddedIds((prev) => ({ ...prev, [prod.id]: true }));
+    openDrawer("BAG");
+  };
 
   return (
     <div className="min-h-screen py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
@@ -71,19 +111,33 @@ export default function ProductsCatalogPage() {
           ))}
         </div>
 
-        {/* Search Input */}
-        <div className="relative min-w-[240px]">
-          <Search
-            size={16}
-            className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8C8270]"
-          />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search print products..."
-            className="w-full pl-10 pr-4 py-2 rounded-full border border-[#DCD5C5] text-xs focus:outline-none focus:border-[#12161A] bg-white"
-          />
+        {/* Search & Sort Controls */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <div className="relative min-w-[220px]">
+            <Search
+              size={16}
+              className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8C8270]"
+            />
+            <input
+              type="text"
+              aria-label="Search print products"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search print products..."
+              className="w-full pl-10 pr-4 py-2 rounded-full border border-[#DCD5C5] text-xs focus:outline-none focus:border-[#12161A] bg-white"
+            />
+          </div>
+
+          <select
+            aria-label="Sort products"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as "FEATURED" | "PRICE_ASC" | "PRICE_DESC")}
+            className="px-3.5 py-2 rounded-full border border-[#DCD5C5] text-xs font-semibold bg-white text-[#12161A] focus:outline-none focus:border-[#12161A]"
+          >
+            <option value="FEATURED">Sort: Featured</option>
+            <option value="PRICE_ASC">Price: Low to High</option>
+            <option value="PRICE_DESC">Price: High to Low</option>
+          </select>
         </div>
       </div>
 
@@ -101,6 +155,21 @@ export default function ProductsCatalogPage() {
                   alt={prod.name}
                   className="w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 />
+                <button
+                  onClick={() => toggleWishlist(prod.id)}
+                  aria-label={
+                    mounted && wishlistIds.includes(prod.id)
+                      ? `Remove ${prod.name} from wishlist`
+                      : `Save ${prod.name} to wishlist`
+                  }
+                  className="absolute top-3 left-3 w-8 h-8 rounded-full bg-white/90 backdrop-blur-sm border border-[#E8E2D5] flex items-center justify-center text-[#12161A] hover:scale-110 transition shadow-sm"
+                >
+                  <Heart
+                    size={15}
+                    filled={mounted && wishlistIds.includes(prod.id)}
+                    className={mounted && wishlistIds.includes(prod.id) ? "text-rose-500" : "text-[#5A5346]"}
+                  />
+                </button>
                 <span className="absolute top-3 right-3 px-2.5 py-1 rounded bg-[#12161A]/85 text-[#FDFBF7] text-[11px] font-medium backdrop-blur-sm">
                   Starting ₹{prod.basePrice}
                 </span>
@@ -140,13 +209,24 @@ export default function ProductsCatalogPage() {
               </div>
             </div>
 
-            <div className="p-6 pt-0 flex items-center justify-between gap-3 border-t border-[#E8E2D5]/70 mt-4">
-              <Link
-                href={`/products/${prod.slug}`}
-                className="text-xs font-semibold text-[#5A5346] hover:text-[#12161A] transition"
-              >
-                Full Specs & Pricing
-              </Link>
+            <div className="p-6 pt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#E8E2D5]/70 mt-4">
+              {recentlyAddedIds[prod.id] ? (
+                <Link
+                  href="/cart"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#D4AF37] text-[#12161A] rounded-md text-xs font-bold uppercase tracking-wider hover:bg-amber-400 transition"
+                >
+                  <span>Go to Cart</span>
+                  <ArrowRight size={13} />
+                </Link>
+              ) : (
+                <button
+                  onClick={() => handleQuickAdd(prod)}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FAF7F0] hover:bg-[#ECE6D8] text-[#12161A] border border-[#DCD5C5] rounded-md text-xs font-semibold uppercase tracking-wider transition"
+                >
+                  <ShoppingBag size={13} />
+                  <span>Add to Bag</span>
+                </button>
+              )}
 
               {prod.isLaserCut ? (
                 <Link

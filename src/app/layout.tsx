@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 import Navbar from "@/components/ui/Navbar";
 import Footer from "@/components/ui/Footer";
+import BagDrawer from "@/components/ui/BagDrawer";
 
 export const metadata: Metadata = {
   title: {
@@ -60,6 +61,7 @@ export default function RootLayout({
           Skip to main content
         </a>
         <Navbar />
+        <BagDrawer />
         <main id="main-content" className="flex-1">
           {children}
         </main>
