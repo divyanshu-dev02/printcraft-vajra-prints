@@ -27,8 +27,13 @@ The [isolated migration demo](migration/README.md) includes a Vite storefront, a
 1. **2D Design Studio (`/editor`):** Interactive canvas with prepress bleed lines (3mm trim margins), blank canvas reset, template library (Wedding, Visiting Cards, Certificates), and dynamic SVG/PNG layer handling.
 2. **3D Packaging Customizer (`/customizer/box`):** Real-time 3D rigid box rendering. Supports live 2D-to-3D wrapper texture mapping and color theme reset logic.
 3. **Laser Cutting Engine (`/laser-cutting`):** Instant SVG perimeter parsing and material dynamic pricing calculator.
-4. **Staff Admin Dashboard (`/admin`):** Secure prepress pipeline queue (`PLACED` → `PAID` → `PROOFING` → `PRINTING` → `SHIPPED`) protected by staff authentication.
-5. **Razorpay Checkout & Order Tracking (`/checkout`, `/orders/[orderNumber]`):** Server-validated order totals (including 18% GST and shipping), Razorpay modal checkout, HMAC-SHA256 signature & live capture verification (`/api/checkout/create-order`, `/api/checkout/verify-payment`, `/api/checkout/payment-failed`, `/api/checkout/webhook`), payment retry for unpaid `PLACED` orders, and persistent local order storage (`.data/orders.json`).
+4. **Myntra-Style Storefront (`/shop`, `/shop/[slug]`, `/wishlist`):** 16+ seeded print products across 8 categories with URL-synced multi-facet filters (category, price, paper, finish, size, rating), live autosuggest & recent searches, image gallery zoom, server-calculated variant & quantity-slab pricing, 6-digit pincode delivery checker, verified-buyer reviews with helpful votes, recommendations, and JSON-LD `Product` schema.
+5. **Slide-Over Bag, Coupons & Vajra Rewards (`/cart`, `/checkout`, `/account`):** Server-verified promo codes (`POST /api/shop/coupons`), free-shipping progress bar, saved addresses, order timeline, reorder, `PLACED` order cancellation, misprint return/reprint requests, and Silver/Gold/Platinum **Vajra Rewards** points ledger + checkout redemption.
+6. **Deals, Notifications & Mobile PWA (`/`):** Hero carousel, Deal of the Day live countdown, in-app notification bell + Resend email helper, mobile bottom tab bar, and installable PWA manifest.
+7. **Staff Admin Dashboard (`/admin`):** Secure prepress pipeline queue (`PLACED` → `PAID` → `PROOFING` → `PRINTING` → `SHIPPED`) with review moderation, return/reprint approvals, and deal banner management.
+8. **Razorpay Checkout & Order Tracking (`/checkout`, `/orders/[orderNumber]`):** Server-validated order totals (including 18% GST and shipping), Razorpay modal checkout, HMAC-SHA256 signature & live capture verification (`/api/checkout/create-order`, `/api/checkout/verify-payment`, `/api/checkout/payment-failed`, `/api/checkout/webhook`), payment retry for unpaid `PLACED` orders, and persistent local order storage (`.data/orders.json`).
+
+See [FEATURES_NOTES.md](FEATURES_NOTES.md) for the full feature inventory and test walkthrough.
 
 ---
 
@@ -55,9 +60,15 @@ npm install
 npm run dev
 ```
 
-### Razorpay Environment Variables (`.env.local`)
+### Demo Accounts & Test Coupons
 
-Configure your Razorpay credentials in `.env.local` to enable live/test Razorpay Checkout (falls back to local dev simulation if omitted):
+- **Customer Demo Account (`/login`):** User ID `aarav` / Password `1234` (preloaded with `350` Vajra Rewards points & saved Bengaluru address)
+- **Server-Verified Promo Codes (`/cart` & Bag Drawer):** `VAJRA10` (10% off up to ₹500), `WELCOME150` (₹150 off above ₹1,000), `BULK500` (₹500 off above ₹3,000), `WEDDING20` (20% off above ₹2,500)
+- **Pincode Serviceability Test:** `560053` (Bengaluru Express 24–48h, ₹60) | `400001` (Mumbai, ₹120)
+
+### Environment Variables (`.env.local`)
+
+See [.env.example](.env.example) for the full list. Key variables for Razorpay & Supabase Postgres:
 
 ```env
 RAZORPAY_KEY_ID=rzp_test_your_key_id
