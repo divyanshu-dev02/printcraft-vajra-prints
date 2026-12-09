@@ -8,11 +8,19 @@ function requireAdmin(req: Request) {
 }
 
 export async function GET(req: Request) {
-  if (!requireAdmin(req)) {
-    return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  try {
+    if (!requireAdmin(req)) {
+      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+    }
+    const orders = await getAllOrders();
+    return NextResponse.json({ success: true, orders });
+  } catch (err: unknown) {
+    console.error("Admin orders fetch error:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Failed to fetch orders" },
+      { status: 500 }
+    );
   }
-  const orders = getAllOrders();
-  return NextResponse.json({ success: true, orders });
 }
 
 export async function PATCH(req: Request) {
@@ -34,7 +42,7 @@ export async function PATCH(req: Request) {
     if (trackingNumber) updates.trackingNumber = trackingNumber;
     if (courierName) updates.courierName = courierName;
 
-    const updated = updateOrderStatus(orderNumber, updates);
+    let updated = await updateOrderStatus(orderNumber, updates);
     if (!updated) {
       return NextResponse.json({ error: "Order not found." }, { status: 404 });
     }
@@ -48,7 +56,7 @@ export async function PATCH(req: Request) {
         productName: updated.items[0]?.productName || "Bespoke Stationery",
         proofUrl: `${process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000"}/orders/${updated.orderNumber}/proof`,
       });
-      updateOrderStatus(orderNumber, { proofStatus: "SENT_FOR_REVIEW" });
+      updated = (await updateOrderStatus(orderNumber, { proofStatus: "SENT_FOR_REVIEW" })) ?? updated;
     }
 
     return NextResponse.json({ success: true, order: updated });

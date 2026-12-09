@@ -9,13 +9,13 @@ export async function POST(
   const body = await req.json();
   const { action, notes } = body;
 
-  const existingOrder = getOrderByNumber(orderNumber);
+  const existingOrder = await getOrderByNumber(orderNumber);
   if (!existingOrder) {
     return NextResponse.json({ error: "Order not found" }, { status: 404 });
   }
 
   if (action === "APPROVE") {
-    const updated = updateOrderStatus(orderNumber, {
+    const updated = await updateOrderStatus(orderNumber, {
       proofStatus: "APPROVED",
       status: "PRINTING",
       proofNotes: notes || "Customer signed off proof. Sent to press operator.",
@@ -27,7 +27,7 @@ export async function POST(
       order: updated,
     });
   } else if (action === "REQUEST_REVISION") {
-    const updated = updateOrderStatus(orderNumber, {
+    const updated = await updateOrderStatus(orderNumber, {
       proofStatus: "REVISION_REQUESTED",
       proofNotes: notes || "Customer requested prepress artwork adjustments.",
     });

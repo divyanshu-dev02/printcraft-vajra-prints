@@ -40,12 +40,12 @@ interface CreateOrderBody {
   items?: unknown;
 }
 
-function generateUniqueOrderNumber(): string {
+async function generateUniqueOrderNumber(): Promise<string> {
   const year = new Date().getFullYear();
   for (let attempt = 0; attempt < 20; attempt++) {
     const suffix = Math.floor(1000 + Math.random() * 9000);
     const candidate = `VP-${year}-${suffix}`;
-    if (!getOrderByNumber(candidate)) {
+    if (!(await getOrderByNumber(candidate))) {
       return candidate;
     }
   }
@@ -86,7 +86,7 @@ export async function POST(req: Request) {
     const retryOrderNum =
       typeof body.orderNumber === "string" ? body.orderNumber.trim() : "";
     if (retryOrderNum && !body.items) {
-      const existing = getOrderByNumber(retryOrderNum);
+      const existing = await getOrderByNumber(retryOrderNum);
       if (!existing) {
         return NextResponse.json({ error: "Order not found." }, { status: 404 });
       }
@@ -109,7 +109,7 @@ export async function POST(req: Request) {
         },
       });
 
-      updateOrderStatus(existing.orderNumber, {
+      await updateOrderStatus(existing.orderNumber, {
         razorpayOrderId: razorpayOrder.id,
         paymentStatus: "PENDING",
         paymentError: undefined,
@@ -265,7 +265,7 @@ export async function POST(req: Request) {
         ? body.existingOrderNumber.trim()
         : "";
     const existingPendingOrder = existingOrderNumber
-      ? getOrderByNumber(existingOrderNumber)
+      ? await getOrderByNumber(existingOrderNumber)
       : undefined;
     const canReuseExisting =
       existingPendingOrder &&
@@ -274,7 +274,7 @@ export async function POST(req: Request) {
 
     const orderNumber = canReuseExisting
       ? existingPendingOrder.orderNumber
-      : generateUniqueOrderNumber();
+      : await generateUniqueOrderNumber();
 
     const razorpayOrder = await createRazorpayOrder({
       amountInRupees: totalAmount,
@@ -320,7 +320,7 @@ export async function POST(req: Request) {
         : new Date().toISOString(),
     };
 
-    saveOrder(orderRecord);
+    await saveOrder(orderRecord);
 
     return NextResponse.json({
       success: true,

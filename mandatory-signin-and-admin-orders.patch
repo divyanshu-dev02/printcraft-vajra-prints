@@ -1,0 +1,1152 @@
+From 68e134c6a010b81b7f11eb7587ecf81643dcc972 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 9 Dec 2026 10:02:58 +0000
+Subject: [PATCH] feat: mandatory sign-in at checkout, owner-only order access,
+ persistent admin order log
+
+- Supabase Auth login/signup (dev-mode fallback when env not set)
+- Require auth on create-order, verify-payment, order view and proof routes
+- Persist orders to .data/orders.json; admin panel auto-refreshes
+- Server-side staff password check on admin API (ADMIN_PASSWORD)
+---
+ .gitignore                                    |   3 +
+ prisma/schema.prisma                          |   2 +-
+ src/app/(shop)/checkout/page.tsx              |  28 +++-
+ src/app/(shop)/login/page.tsx                 | 152 ++++++++++++++++++
+ src/app/(shop)/orders/[orderNumber]/page.tsx  |   8 +-
+ .../orders/[orderNumber]/proof/page.tsx       |  12 +-
+ src/app/admin/page.tsx                        |  63 ++++++--
+ src/app/api/admin/orders/route.ts             |   5 +-
+ src/app/api/checkout/create-order/route.ts    |  15 +-
+ src/app/api/checkout/verify-payment/route.ts  |  12 ++
+ .../api/orders/[orderNumber]/proof/route.ts   |   6 +-
+ src/app/api/orders/[orderNumber]/route.ts     |   9 +-
+ src/components/ui/Navbar.tsx                  |  50 +++++-
+ src/lib/adminAuth.ts                          |  14 ++
+ src/lib/auth.ts                               |  63 ++++++++
+ src/lib/authFetch.ts                          |  11 ++
+ src/lib/mockData.ts                           |   1 +
+ src/lib/orderStore.ts                         |  50 ++++--
+ src/lib/supabase.ts                           |   6 +
+ src/lib/useRequireAuth.ts                     |  30 ++++
+ src/store/useAuthStore.ts                     | 121 ++++++++++++++
+ 21 files changed, 616 insertions(+), 45 deletions(-)
+ create mode 100644 src/app/(shop)/login/page.tsx
+ create mode 100644 src/lib/adminAuth.ts
+ create mode 100644 src/lib/auth.ts
+ create mode 100644 src/lib/authFetch.ts
+ create mode 100644 src/lib/useRequireAuth.ts
+ create mode 100644 src/store/useAuthStore.ts
+
+diff --git a/.gitignore b/.gitignore
+index 5ef6a52..b6a2c35 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -39,3 +39,6 @@ yarn-error.log*
+ # typescript
+ *.tsbuildinfo
+ next-env.d.ts
++
++# local order store
++/.data/
+diff --git a/prisma/schema.prisma b/prisma/schema.prisma
+index dd3356b..6d22985 100644
+--- a/prisma/schema.prisma
++++ b/prisma/schema.prisma
+@@ -150,7 +150,7 @@ model Order {
+   userId          String?
+   user            User?        @relation(fields: [userId], references: [id], onDelete: SetNull)
+   
+-  // Customer details (supports guest checkout with Indian phone & address)
++  // Customer details (sign-in required to place an order; Indian phone & address)
+   customerName    String
+   customerEmail   String
+   customerPhone   String
+diff --git a/src/app/(shop)/checkout/page.tsx b/src/app/(shop)/checkout/page.tsx
+index 41e697c..9334afc 100644
+--- a/src/app/(shop)/checkout/page.tsx
++++ b/src/app/(shop)/checkout/page.tsx
+@@ -3,6 +3,8 @@
+ import React, { useState, useEffect } from "react";
+ import { useRouter } from "next/navigation";
+ import { useCartStore } from "@/store/useCartStore";
++import { useRequireAuth } from "@/lib/useRequireAuth";
++import { authFetch } from "@/lib/authFetch";
+ import {
+   CreditCard,
+   ShieldCheck,
+@@ -22,6 +24,7 @@ declare global {
+ 
+ export default function CheckoutPage() {
+   const router = useRouter();
++  const { user, ready } = useRequireAuth();
+   const { items, getSubtotal, getTax, getShipping, getTotal, clearCart } = useCartStore();
+ 
+   const [mounted, setMounted] = useState(false);
+@@ -29,8 +32,8 @@ export default function CheckoutPage() {
+   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+ 
+   // Customer & Shipping state
+-  const [customerName, setCustomerName] = useState("Karthik Gowda");
+-  const [customerEmail, setCustomerEmail] = useState("karthik.gowda@gmail.com");
++  const [customerName, setCustomerName] = useState("");
++  const [customerEmail, setCustomerEmail] = useState("");
+   const [customerPhone, setCustomerPhone] = useState("+91 9945585603");
+   const [line1, setLine1] = useState("#50, Obbaya Lane, Cottonpet 2nd Cross");
+   const [line2, setLine2] = useState("Near Majestic / City Market");
+@@ -39,6 +42,14 @@ export default function CheckoutPage() {
+   const [postalCode, setPostalCode] = useState("560053");
+   const [proofConsent, setProofConsent] = useState(true);
+ 
++  // Prefill from the signed-in account (email is locked to the account)
++  useEffect(() => {
++    if (user) {
++      setCustomerEmail(user.email);
++      setCustomerName((prev) => prev || user.name);
++    }
++  }, [user]);
++
+   useEffect(() => {
+     setMounted(true);
+ 
+@@ -53,7 +64,7 @@ export default function CheckoutPage() {
+     };
+   }, []);
+ 
+-  if (!mounted) {
++  if (!mounted || !ready) {
+     return (
+       <div className="min-h-[60vh] flex items-center justify-center bg-[#FDFBF7]">
+         <div className="w-10 h-10 border-4 border-[#D4AF37] border-t-transparent rounded-full animate-spin" />
+@@ -77,7 +88,7 @@ export default function CheckoutPage() {
+ 
+     try {
+       // 1. Create order on server
+-      const res = await fetch("/api/checkout/create-order", {
++      const res = await authFetch("/api/checkout/create-order", {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({
+@@ -109,7 +120,7 @@ export default function CheckoutPage() {
+ 
+       // 2. If simulated or test mode without popup
+       if (simulateDirect || !window.Razorpay) {
+-        const verifyRes = await fetch("/api/checkout/verify-payment", {
++        const verifyRes = await authFetch("/api/checkout/verify-payment", {
+           method: "POST",
+           headers: { "Content-Type": "application/json" },
+           body: JSON.stringify({
+@@ -147,7 +158,7 @@ export default function CheckoutPage() {
+         },
+         handler: async function (response: any) {
+           try {
+-            const verifyRes = await fetch("/api/checkout/verify-payment", {
++            const verifyRes = await authFetch("/api/checkout/verify-payment", {
+               method: "POST",
+               headers: { "Content-Type": "application/json" },
+               body: JSON.stringify({
+@@ -244,8 +255,9 @@ export default function CheckoutPage() {
+                 type="email"
+                 required
+                 value={customerEmail}
+-                onChange={(e) => setCustomerEmail(e.target.value)}
+-                className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#FDFBF7]"
++                readOnly
++                title="Orders are tied to your signed-in account email"
++                className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-xs bg-[#F3EFE6] text-neutral-600 cursor-not-allowed"
+               />
+             </div>
+           </div>
+diff --git a/src/app/(shop)/login/page.tsx b/src/app/(shop)/login/page.tsx
+new file mode 100644
+index 0000000..d20eb27
+--- /dev/null
++++ b/src/app/(shop)/login/page.tsx
+@@ -0,0 +1,152 @@
++"use client";
++
++import React, { Suspense, useEffect, useState } from "react";
++import { useRouter, useSearchParams } from "next/navigation";
++import { useAuthStore } from "@/store/useAuthStore";
++import { ShieldCheck } from "@/components/ui/icons";
++
++// Only allow same-site relative redirects
++function safeNext(raw: string | null): string {
++  if (raw && raw.startsWith("/") && !raw.startsWith("//")) return raw;
++  return "/";
++}
++
++function LoginForm() {
++  const router = useRouter();
++  const params = useSearchParams();
++  const next = safeNext(params.get("next"));
++  const { user, initialized, init, signIn, signUp, devMode } = useAuthStore();
++
++  const [mode, setMode] = useState<"signin" | "signup">("signin");
++  const [name, setName] = useState("");
++  const [email, setEmail] = useState("");
++  const [password, setPassword] = useState("");
++  const [busy, setBusy] = useState(false);
++  const [error, setError] = useState<string | null>(null);
++  const [notice, setNotice] = useState<string | null>(null);
++
++  useEffect(() => {
++    init();
++  }, [init]);
++
++  // Already signed in (or just signed in): go where they were headed
++  useEffect(() => {
++    if (initialized && user) router.replace(next);
++  }, [initialized, user, next, router]);
++
++  const handleSubmit = async (e: React.FormEvent) => {
++    e.preventDefault();
++    setBusy(true);
++    setError(null);
++    setNotice(null);
++
++    if (mode === "signin") {
++      const err = await signIn(email.trim(), password);
++      if (err) setError(err);
++    } else {
++      const res = await signUp(name.trim(), email.trim(), password);
++      if (res.error) setError(res.error);
++      else if (res.needsConfirmation)
++        setNotice("Account created. Check your email to confirm, then sign in.");
++    }
++    setBusy(false);
++  };
++
++  return (
++    <div className="min-h-[70vh] flex items-center justify-center px-4 py-16 bg-[#FDFBF7]">
++      <div className="w-full max-w-md bg-white p-8 rounded-2xl border border-[#E8E2D5] shadow-sm">
++        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#12161A]/5 border border-[#12161A]/10 text-xs font-semibold uppercase tracking-wider text-[#12161A] mb-4">
++          <ShieldCheck size={14} className="text-[#D4AF37]" />
++          <span>Sign in to place orders</span>
++        </div>
++        <h1 className="text-3xl font-serif font-bold text-[#12161A] mb-1">
++          {mode === "signin" ? "Welcome back" : "Create your account"}
++        </h1>
++        <p className="text-sm text-[#5A5346] mb-6">
++          An account is required at checkout so you can track orders and approve proofs.
++        </p>
++
++        {devMode && (
++          <div className="mb-4 text-xs bg-amber-50 border border-amber-200 text-amber-800 rounded-lg p-3">
++            Dev mode: Supabase isn&apos;t configured, so any email works and no password is checked.
++            Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY for real sign-in.
++          </div>
++        )}
++
++        <form onSubmit={handleSubmit} className="space-y-4">
++          {mode === "signup" && (
++            <div>
++              <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
++                Full Name
++              </label>
++              <input
++                type="text"
++                required
++                value={name}
++                onChange={(e) => setName(e.target.value)}
++                className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-sm bg-[#FDFBF7]"
++              />
++            </div>
++          )}
++          <div>
++            <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
++              Email
++            </label>
++            <input
++              type="email"
++              required
++              autoComplete="email"
++              value={email}
++              onChange={(e) => setEmail(e.target.value)}
++              className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-sm bg-[#FDFBF7]"
++            />
++          </div>
++          <div>
++            <label className="block text-xs font-semibold text-[#12161A] uppercase tracking-wider mb-1">
++              Password
++            </label>
++            <input
++              type="password"
++              required={!devMode}
++              minLength={devMode ? undefined : 6}
++              autoComplete={mode === "signin" ? "current-password" : "new-password"}
++              value={password}
++              onChange={(e) => setPassword(e.target.value)}
++              className="w-full px-3.5 py-2.5 rounded-lg border border-[#DCD5C5] text-sm bg-[#FDFBF7]"
++            />
++          </div>
++
++          {error && <p className="text-sm text-red-600">{error}</p>}
++          {notice && <p className="text-sm text-emerald-700">{notice}</p>}
++
++          <button
++            type="submit"
++            disabled={busy}
++            className="w-full py-3 rounded-lg bg-[#12161A] text-[#FDFBF7] text-sm font-semibold uppercase tracking-wider border border-[#D4AF37]/50 hover:bg-neutral-800 transition disabled:opacity-60"
++          >
++            {busy ? "Please wait…" : mode === "signin" ? "Sign in" : "Create account"}
++          </button>
++        </form>
++
++        <button
++          onClick={() => {
++            setMode(mode === "signin" ? "signup" : "signin");
++            setError(null);
++            setNotice(null);
++          }}
++          className="mt-5 text-sm text-[#5A5346] hover:text-[#12161A] underline underline-offset-4"
++        >
++          {mode === "signin" ? "New here? Create an account" : "Have an account? Sign in"}
++        </button>
++      </div>
++    </div>
++  );
++}
++
++export default function LoginPage() {
++  return (
++    <Suspense fallback={null}>
++      <LoginForm />
++    </Suspense>
++  );
++}
+diff --git a/src/app/(shop)/orders/[orderNumber]/page.tsx b/src/app/(shop)/orders/[orderNumber]/page.tsx
+index 3644732..7022416 100644
+--- a/src/app/(shop)/orders/[orderNumber]/page.tsx
++++ b/src/app/(shop)/orders/[orderNumber]/page.tsx
+@@ -14,6 +14,8 @@ import {
+   FileCheck,
+ } from "@/components/ui/icons";
+ import { OrderRecord } from "@/lib/mockData";
++import { authFetch } from "@/lib/authFetch";
++import { useRequireAuth } from "@/lib/useRequireAuth";
+ 
+ export default function OrderDetailsPage({
+   params,
+@@ -21,11 +23,13 @@ export default function OrderDetailsPage({
+   params: Promise<{ orderNumber: string }>;
+ }) {
+   const resolvedParams = use(params);
++  const { ready } = useRequireAuth();
+   const [order, setOrder] = useState<OrderRecord | null>(null);
+   const [loading, setLoading] = useState(true);
+ 
+   useEffect(() => {
+-    fetch(`/api/orders/${resolvedParams.orderNumber}`)
++    if (!ready) return;
++    authFetch(`/api/orders/${resolvedParams.orderNumber}`)
+       .then((res) => res.json())
+       .then((data) => {
+         if (data.success && data.order) {
+@@ -34,7 +38,7 @@ export default function OrderDetailsPage({
+       })
+       .catch((err) => console.error("Error fetching order:", err))
+       .finally(() => setLoading(false));
+-  }, [resolvedParams.orderNumber]);
++  }, [resolvedParams.orderNumber, ready]);
+ 
+   if (loading) {
+     return (
+diff --git a/src/app/(shop)/orders/[orderNumber]/proof/page.tsx b/src/app/(shop)/orders/[orderNumber]/proof/page.tsx
+index 206cd22..7965c42 100644
+--- a/src/app/(shop)/orders/[orderNumber]/proof/page.tsx
++++ b/src/app/(shop)/orders/[orderNumber]/proof/page.tsx
+@@ -14,6 +14,8 @@ import {
+   ArrowRight,
+ } from "@/components/ui/icons";
+ import { OrderRecord } from "@/lib/mockData";
++import { authFetch } from "@/lib/authFetch";
++import { useRequireAuth } from "@/lib/useRequireAuth";
+ 
+ export default function ProofReviewPage({
+   params,
+@@ -21,6 +23,7 @@ export default function ProofReviewPage({
+   params: Promise<{ orderNumber: string }>;
+ }) {
+   const resolvedParams = use(params);
++  const { ready } = useRequireAuth();
+   const [order, setOrder] = useState<OrderRecord | null>(null);
+   const [loading, setLoading] = useState(true);
+   const [revisionNotes, setRevisionNotes] = useState("");
+@@ -30,7 +33,7 @@ export default function ProofReviewPage({
+   const [zoomScale, setZoomScale] = useState(1);
+ 
+   const fetchOrder = () => {
+-    fetch(`/api/orders/${resolvedParams.orderNumber}`)
++    authFetch(`/api/orders/${resolvedParams.orderNumber}`)
+       .then((res) => res.json())
+       .then((data) => {
+         if (data.success && data.order) {
+@@ -42,13 +45,14 @@ export default function ProofReviewPage({
+   };
+ 
+   useEffect(() => {
++    if (!ready) return;
+     fetchOrder();
+-  }, [resolvedParams.orderNumber]);
++  }, [resolvedParams.orderNumber, ready]);
+ 
+   const handleApproveProof = async () => {
+     setSubmitting(true);
+     try {
+-      const res = await fetch(`/api/orders/${resolvedParams.orderNumber}/proof`, {
++      const res = await authFetch(`/api/orders/${resolvedParams.orderNumber}/proof`, {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({
+@@ -73,7 +77,7 @@ export default function ProofReviewPage({
+     e.preventDefault();
+     setSubmitting(true);
+     try {
+-      const res = await fetch(`/api/orders/${resolvedParams.orderNumber}/proof`, {
++      const res = await authFetch(`/api/orders/${resolvedParams.orderNumber}/proof`, {
+         method: "POST",
+         headers: { "Content-Type": "application/json" },
+         body: JSON.stringify({
+diff --git a/src/app/admin/page.tsx b/src/app/admin/page.tsx
+index 1778e09..8d44a4a 100644
+--- a/src/app/admin/page.tsx
++++ b/src/app/admin/page.tsx
+@@ -34,7 +34,7 @@ export default function AdminDashboardPage() {
+ 
+   useEffect(() => {
+     const authStatus = sessionStorage.getItem("isAdminAuthenticated");
+-    if (authStatus === "true") {
++    if (authStatus === "true" && sessionStorage.getItem("adminPassword")) {
+       setIsAuthenticated(true);
+       fetchOrders();
+     } else {
+@@ -43,34 +43,61 @@ export default function AdminDashboardPage() {
+     }
+   }, []);
+ 
++  // Keep the queue live: new customer orders appear without a manual reload
++  useEffect(() => {
++    if (!isAuthenticated) return;
++    const t = setInterval(fetchOrders, 15000);
++    return () => clearInterval(t);
++  }, [isAuthenticated]);
++
+   const handleLogin = (e: React.FormEvent) => {
+     e.preventDefault();
+     setAuthError("");
+ 
+     const validId = adminIdInput.trim() === "admin" || adminIdInput.trim() === "vajra_admin";
+-    const validPass = passwordInput === "vajra2026";
+-
+-    if (validId && validPass) {
+-      sessionStorage.setItem("isAdminAuthenticated", "true");
+-      setIsAuthenticated(true);
+-      setLoading(true);
+-      fetchOrders();
+-    } else {
++    if (!validId) {
+       setAuthError("Invalid credentials. Please verify Staff Admin ID and password.");
++      return;
+     }
++
++    // The server is the source of truth for the password
++    sessionStorage.setItem("adminPassword", passwordInput);
++    fetch("/api/admin/orders", { headers: { "x-admin-password": passwordInput } })
++      .then((res) => {
++        if (!res.ok) throw new Error("bad");
++        sessionStorage.setItem("isAdminAuthenticated", "true");
++        setIsAuthenticated(true);
++        setLoading(true);
++        fetchOrders();
++      })
++      .catch(() => {
++        sessionStorage.removeItem("adminPassword");
++        setAuthError("Invalid credentials. Please verify Staff Admin ID and password.");
++      });
+   };
+ 
+   const handleLogout = () => {
+     sessionStorage.removeItem("isAdminAuthenticated");
++    sessionStorage.removeItem("adminPassword");
+     setIsAuthenticated(false);
+     setAdminIdInput("");
+     setPasswordInput("");
+     setAuthError("");
+   };
+ 
++  const adminHeaders = (): Record<string, string> => ({
++    "x-admin-password": sessionStorage.getItem("adminPassword") || "",
++  });
++
+   const fetchOrders = () => {
+-    fetch("/api/admin/orders")
+-      .then((res) => res.json())
++    fetch("/api/admin/orders", { headers: adminHeaders() })
++      .then((res) => {
++        if (res.status === 401) {
++          handleLogout();
++          throw new Error("Staff session expired");
++        }
++        return res.json();
++      })
+       .then((data) => {
+         if (data.success && data.orders) {
+           setOrders(data.orders);
+@@ -89,7 +116,7 @@ export default function AdminDashboardPage() {
+     try {
+       const res = await fetch("/api/admin/orders", {
+         method: "PATCH",
+-        headers: { "Content-Type": "application/json" },
++        headers: { "Content-Type": "application/json", ...adminHeaders() },
+         body: JSON.stringify({ orderNumber, status: newStatus }),
+       });
+       const data = await res.json();
+@@ -106,7 +133,7 @@ export default function AdminDashboardPage() {
+     try {
+       const res = await fetch("/api/admin/orders", {
+         method: "PATCH",
+-        headers: { "Content-Type": "application/json" },
++        headers: { "Content-Type": "application/json", ...adminHeaders() },
+         body: JSON.stringify({ orderNumber, triggerProofEmail: true }),
+       });
+       const data = await res.json();
+@@ -307,7 +334,7 @@ export default function AdminDashboardPage() {
+           <span className="text-2xl font-serif font-bold text-white mt-1 block">
+             ₹{totalRevenue.toLocaleString("en-IN")}
+           </span>
+-          <span className="text-[10px] text-[#A29780]">{orders.length} Verified Orders</span>
++          <span className="text-[10px] text-[#A29780]">{orders.length} Orders Logged</span>
+         </div>
+       </div>
+ 
+@@ -399,6 +426,14 @@ export default function AdminDashboardPage() {
+                       <span className="text-[11px] text-[#736A58] block">
+                         {ord.customerPhone}
+                       </span>
++                      <span className="text-[11px] text-[#736A58] block truncate max-w-[180px]" title={ord.customerEmail}>
++                        {ord.customerEmail}
++                      </span>
++                      {ord.userId && (
++                        <span className="inline-block mt-0.5 text-[9px] uppercase tracking-wider font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
++                          Signed-in account
++                        </span>
++                      )}
+                       <span className="text-[10px] text-[#8C8270]">
+                         {ord.shippingAddress?.city}, {ord.shippingAddress?.state}
+                       </span>
+diff --git a/src/app/api/admin/orders/route.ts b/src/app/api/admin/orders/route.ts
+index 74442d5..f5834c0 100644
+--- a/src/app/api/admin/orders/route.ts
++++ b/src/app/api/admin/orders/route.ts
+@@ -1,13 +1,16 @@
+ import { NextResponse } from "next/server";
+ import { getAllOrders, updateOrderStatus } from "@/lib/orderStore";
+ import { sendProofReviewEmail } from "@/lib/resend";
++import { isAdminRequest, adminUnauthorized } from "@/lib/adminAuth";
+ 
+-export async function GET() {
++export async function GET(req: Request) {
++  if (!isAdminRequest(req)) return adminUnauthorized();
+   const orders = getAllOrders();
+   return NextResponse.json({ success: true, orders });
+ }
+ 
+ export async function PATCH(req: Request) {
++  if (!isAdminRequest(req)) return adminUnauthorized();
+   try {
+     const body = await req.json();
+     const { orderNumber, status, proofStatus, proofNotes, trackingNumber, courierName, triggerProofEmail } = body;
+diff --git a/src/app/api/checkout/create-order/route.ts b/src/app/api/checkout/create-order/route.ts
+index 094a98f..fe39f36 100644
+--- a/src/app/api/checkout/create-order/route.ts
++++ b/src/app/api/checkout/create-order/route.ts
+@@ -2,13 +2,17 @@ import { NextResponse } from "next/server";
+ import { createRazorpayOrder } from "@/lib/razorpay";
+ import { saveOrder } from "@/lib/orderStore";
+ import { OrderRecord } from "@/lib/mockData";
++import { getAuthUser, unauthorized } from "@/lib/auth";
+ 
+ export async function POST(req: Request) {
+   try {
++    // Sign-in is mandatory to place an order
++    const user = await getAuthUser(req);
++    if (!user) return unauthorized();
++
+     const body = await req.json();
+     const {
+-      customerName,
+-      customerEmail,
++      customerName: bodyName,
+       customerPhone,
+       shippingAddress,
+       items,
+@@ -18,7 +22,11 @@ export async function POST(req: Request) {
+       totalAmount,
+     } = body;
+ 
+-    if (!customerEmail || !customerName || !items || items.length === 0) {
++    // Identity comes from the verified account, never from the request body
++    const customerEmail = user.email;
++    const customerName = bodyName || user.name;
++
++    if (!customerName || !items || items.length === 0) {
+       return NextResponse.json(
+         { error: "Missing required order parameters." },
+         { status: 400 }
+@@ -45,6 +53,7 @@ export async function POST(req: Request) {
+     const newOrder: OrderRecord = {
+       id: `ord_${Date.now()}`,
+       orderNumber,
++      userId: user.id,
+       customerName,
+       customerEmail,
+       customerPhone,
+diff --git a/src/app/api/checkout/verify-payment/route.ts b/src/app/api/checkout/verify-payment/route.ts
+index c97ce9f..b84605c 100644
+--- a/src/app/api/checkout/verify-payment/route.ts
++++ b/src/app/api/checkout/verify-payment/route.ts
+@@ -3,9 +3,13 @@ import { verifyRazorpaySignature } from "@/lib/razorpay";
+ import { updateOrderStatus, getOrderByNumber } from "@/lib/orderStore";
+ import { sendOrderConfirmationEmail } from "@/lib/resend";
+ import { createShiprocketShipment } from "@/lib/shiprocket";
++import { getAuthUser, canAccessOrder, unauthorized } from "@/lib/auth";
+ 
+ export async function POST(req: Request) {
+   try {
++    const user = await getAuthUser(req);
++    if (!user) return unauthorized();
++
+     const body = await req.json();
+     const {
+       orderNumber,
+@@ -21,6 +25,14 @@ export async function POST(req: Request) {
+       );
+     }
+ 
++    const existing = getOrderByNumber(orderNumber);
++    if (!existing) {
++      return NextResponse.json({ error: "Order not found." }, { status: 404 });
++    }
++    if (!canAccessOrder(user, existing)) {
++      return NextResponse.json({ error: "Forbidden." }, { status: 403 });
++    }
++
+     // Verify cryptographic signature
+     const isValid = verifyRazorpaySignature({
+       razorpayOrderId,
+diff --git a/src/app/api/orders/[orderNumber]/proof/route.ts b/src/app/api/orders/[orderNumber]/proof/route.ts
+index 67525f5..50ebc81 100644
+--- a/src/app/api/orders/[orderNumber]/proof/route.ts
++++ b/src/app/api/orders/[orderNumber]/proof/route.ts
+@@ -1,16 +1,20 @@
+ import { NextResponse } from "next/server";
+ import { updateOrderStatus, getOrderByNumber } from "@/lib/orderStore";
++import { getAuthUser, canAccessOrder, unauthorized } from "@/lib/auth";
+ 
+ export async function POST(
+   req: Request,
+   { params }: { params: Promise<{ orderNumber: string }> }
+ ) {
++  const user = await getAuthUser(req);
++  if (!user) return unauthorized();
++
+   const { orderNumber } = await params;
+   const body = await req.json();
+   const { action, notes } = body;
+ 
+   const existingOrder = getOrderByNumber(orderNumber);
+-  if (!existingOrder) {
++  if (!existingOrder || !canAccessOrder(user, existingOrder)) {
+     return NextResponse.json({ error: "Order not found" }, { status: 404 });
+   }
+ 
+diff --git a/src/app/api/orders/[orderNumber]/route.ts b/src/app/api/orders/[orderNumber]/route.ts
+index a5b7ea2..d61ec25 100644
+--- a/src/app/api/orders/[orderNumber]/route.ts
++++ b/src/app/api/orders/[orderNumber]/route.ts
+@@ -1,14 +1,21 @@
+ import { NextResponse } from "next/server";
+ import { getOrderByNumber } from "@/lib/orderStore";
++import { getAuthUser, canAccessOrder, unauthorized } from "@/lib/auth";
++import { isAdminRequest } from "@/lib/adminAuth";
+ 
+ export async function GET(
+   req: Request,
+   { params }: { params: Promise<{ orderNumber: string }> }
+ ) {
++  const isStaff = isAdminRequest(req);
++  const user = isStaff ? null : await getAuthUser(req);
++  if (!isStaff && !user) return unauthorized();
++
+   const { orderNumber } = await params;
+   const order = getOrderByNumber(orderNumber);
+ 
+-  if (!order) {
++  // Same response for "missing" and "not yours" so order numbers can't be probed
++  if (!order || (!isStaff && !canAccessOrder(user!, order))) {
+     return NextResponse.json({ error: "Order not found" }, { status: 404 });
+   }
+ 
+diff --git a/src/components/ui/Navbar.tsx b/src/components/ui/Navbar.tsx
+index 5365e25..8c13dc3 100644
+--- a/src/components/ui/Navbar.tsx
++++ b/src/components/ui/Navbar.tsx
+@@ -15,6 +15,7 @@ import {
+   Lock,
+ } from "./icons";
+ import { useCartStore } from "@/store/useCartStore";
++import { useAuthStore } from "@/store/useAuthStore";
+ 
+ export default function Navbar() {
+   const pathname = usePathname();
+@@ -22,9 +23,12 @@ export default function Navbar() {
+   const [mounted, setMounted] = useState(false);
+   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+ 
++  const { user, initialized, init, signOut } = useAuthStore();
++
+   useEffect(() => {
+     setMounted(true);
+-  }, []);
++    init();
++  }, [init]);
+ 
+   const totalItemsCount = mounted
+     ? items.reduce((sum, item) => sum + item.quantity, 0)
+@@ -120,6 +124,29 @@ export default function Navbar() {
+               <span>Open Studio</span>
+             </Link>
+ 
++            {mounted && initialized && (
++              user ? (
++                <div className="hidden sm:flex items-center gap-2 text-xs text-[#5A5346]">
++                  <span className="max-w-[120px] truncate font-medium" title={user.email}>
++                    {user.name}
++                  </span>
++                  <button
++                    onClick={() => signOut()}
++                    className="px-3 py-2 rounded-md border border-[#DCD5C5] hover:bg-[#ECE6D8] text-[#12161A] font-semibold transition"
++                  >
++                    Sign out
++                  </button>
++                </div>
++              ) : (
++                <Link
++                  href="/login"
++                  className="hidden sm:inline-flex px-3 py-2 text-xs font-semibold rounded-md border border-[#DCD5C5] hover:bg-[#ECE6D8] text-[#12161A] transition"
++                >
++                  Sign in
++                </Link>
++              )
++            )}
++
+             <Link
+               href="/cart"
+               className="relative p-2.5 rounded-md hover:bg-[#ECE6D8] text-[#12161A] transition"
+@@ -163,6 +190,27 @@ export default function Navbar() {
+                 {link.label}
+               </Link>
+             ))}
++            {mounted && initialized && (
++              user ? (
++                <button
++                  onClick={() => {
++                    signOut();
++                    setMobileMenuOpen(false);
++                  }}
++                  className="block w-full text-left px-3 py-2 rounded-md text-base font-medium text-[#12161A] hover:bg-[#ECE6D8]"
++                >
++                  Sign out ({user.name})
++                </button>
++              ) : (
++                <Link
++                  href="/login"
++                  onClick={() => setMobileMenuOpen(false)}
++                  className="block px-3 py-2 rounded-md text-base font-medium text-[#12161A] hover:bg-[#ECE6D8]"
++                >
++                  Sign in
++                </Link>
++              )
++            )}
+             <Link
+               href="/admin"
+               onClick={() => setMobileMenuOpen(false)}
+diff --git a/src/lib/adminAuth.ts b/src/lib/adminAuth.ts
+new file mode 100644
+index 0000000..d05c181
+--- /dev/null
++++ b/src/lib/adminAuth.ts
+@@ -0,0 +1,14 @@
++// Server-side staff check. The admin page sends the staff password in the
++// `x-admin-password` header. Set ADMIN_PASSWORD in env; the dev default is
++// only honoured outside production.
++export function isAdminRequest(req: Request): boolean {
++  const expected =
++    process.env.ADMIN_PASSWORD ||
++    (process.env.NODE_ENV !== "production" ? "vajra2026" : "");
++  if (!expected) return false;
++  return req.headers.get("x-admin-password") === expected;
++}
++
++export function adminUnauthorized() {
++  return Response.json({ error: "Staff authentication required." }, { status: 401 });
++}
+diff --git a/src/lib/auth.ts b/src/lib/auth.ts
+new file mode 100644
+index 0000000..59fa389
+--- /dev/null
++++ b/src/lib/auth.ts
+@@ -0,0 +1,63 @@
++import { supabase, isSupabaseConfigured } from "@/lib/supabase";
++import type { OrderRecord } from "@/lib/mockData";
++
++export interface AuthUser {
++  id: string;
++  email: string;
++  name: string;
++}
++
++export const DEV_TOKEN_PREFIX = "dev.";
++
++/**
++ * Resolves the signed-in user from the `Authorization: Bearer <token>` header.
++ * - Supabase configured: token is verified against Supabase Auth.
++ * - Supabase NOT configured: a dev token is accepted, but never in production.
++ * Returns null when the request is not authenticated.
++ */
++export async function getAuthUser(req: Request): Promise<AuthUser | null> {
++  const header = req.headers.get("authorization") || "";
++  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
++  if (!token) return null;
++
++  if (isSupabaseConfigured) {
++    const { data, error } = await supabase.auth.getUser(token);
++    if (error || !data.user || !data.user.email) return null;
++    return {
++      id: data.user.id,
++      email: data.user.email,
++      name: (data.user.user_metadata?.full_name as string) || data.user.email.split("@")[0],
++    };
++  }
++
++  // Local development fallback (Supabase env vars not set)
++  if (process.env.NODE_ENV !== "production" && token.startsWith(DEV_TOKEN_PREFIX)) {
++    try {
++      const json = JSON.parse(decodeURIComponent(atob(token.slice(DEV_TOKEN_PREFIX.length))));
++      if (typeof json.email === "string" && json.email.includes("@")) {
++        return {
++          id: `dev_${json.email.toLowerCase()}`,
++          email: json.email.toLowerCase(),
++          name: json.name || json.email.split("@")[0],
++        };
++      }
++    } catch {
++      return null;
++    }
++  }
++  return null;
++}
++
++export function canAccessOrder(user: AuthUser, order: OrderRecord): boolean {
++  return (
++    order.userId === user.id ||
++    order.customerEmail.toLowerCase() === user.email.toLowerCase()
++  );
++}
++
++export function unauthorized() {
++  return Response.json(
++    { error: "Please sign in to continue.", code: "AUTH_REQUIRED" },
++    { status: 401 }
++  );
++}
+diff --git a/src/lib/authFetch.ts b/src/lib/authFetch.ts
+new file mode 100644
+index 0000000..0908379
+--- /dev/null
++++ b/src/lib/authFetch.ts
+@@ -0,0 +1,11 @@
++import { useAuthStore } from "@/store/useAuthStore";
++
++/** fetch() that attaches the signed-in user's token. */
++export async function authFetch(input: string, init: RequestInit = {}) {
++  const token = await useAuthStore.getState().getToken();
++  const headers = new Headers(init.headers);
++  if (token) headers.set("Authorization", `Bearer ${token}`);
++  const staffPw = typeof window !== "undefined" ? sessionStorage.getItem("adminPassword") : null;
++  if (staffPw) headers.set("x-admin-password", staffPw);
++  return fetch(input, { ...init, headers });
++}
+diff --git a/src/lib/mockData.ts b/src/lib/mockData.ts
+index 4d62084..4d103c2 100644
+--- a/src/lib/mockData.ts
++++ b/src/lib/mockData.ts
+@@ -261,6 +261,7 @@ export const INITIAL_PRODUCTS: Product[] = [
+ export interface OrderRecord {
+   id: string;
+   orderNumber: string;
++  userId?: string;
+   customerName: string;
+   customerEmail: string;
+   customerPhone: string;
+diff --git a/src/lib/orderStore.ts b/src/lib/orderStore.ts
+index f8cae11..a2b867f 100644
+--- a/src/lib/orderStore.ts
++++ b/src/lib/orderStore.ts
+@@ -1,24 +1,56 @@
++import fs from "fs";
++import path from "path";
+ import { INITIAL_ORDERS, OrderRecord } from "./mockData";
+ 
+-// Global in-memory cache for orders during dev/runtime
+-// Persists orders across API calls in the Node process
+-const globalOrders: OrderRecord[] = [...INITIAL_ORDERS];
++// Orders are kept in a process-wide singleton (so every API route sees the
++// same list) and mirrored to .data/orders.json so they survive restarts.
++// NOTE: this is a stopgap. On read-only/serverless hosts (e.g. Vercel) the
++// file write is skipped silently, so move to Prisma/Supabase before launch.
++const DATA_FILE = path.join(process.cwd(), ".data", "orders.json");
++
++const g = globalThis as unknown as { __printcraftOrders?: OrderRecord[] };
++
++function load(): OrderRecord[] {
++  try {
++    const saved: OrderRecord[] = JSON.parse(fs.readFileSync(DATA_FILE, "utf8"));
++    const savedNumbers = new Set(saved.map((o) => o.orderNumber));
++    return [...saved, ...INITIAL_ORDERS.filter((o) => !savedNumbers.has(o.orderNumber))];
++  } catch {
++    return [...INITIAL_ORDERS];
++  }
++}
++
++function persist() {
++  try {
++    fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
++    fs.writeFileSync(DATA_FILE, JSON.stringify(orders(), null, 2));
++  } catch (err) {
++    console.warn("Order persistence skipped:", (err as Error).message);
++  }
++}
++
++function orders(): OrderRecord[] {
++  if (!g.__printcraftOrders) g.__printcraftOrders = load();
++  return g.__printcraftOrders;
++}
+ 
+ export function getAllOrders(): OrderRecord[] {
+-  return globalOrders;
++  return orders();
+ }
+ 
+ export function getOrderByNumber(orderNumber: string): OrderRecord | undefined {
+-  return globalOrders.find((o) => o.orderNumber === orderNumber);
++  return orders().find((o) => o.orderNumber === orderNumber);
+ }
+ 
+ export function saveOrder(order: OrderRecord): OrderRecord {
+-  const existingIdx = globalOrders.findIndex((o) => o.orderNumber === order.orderNumber);
++  const list = orders();
++  const existingIdx = list.findIndex((o) => o.orderNumber === order.orderNumber);
+   if (existingIdx >= 0) {
+-    globalOrders[existingIdx] = order;
++    list[existingIdx] = order;
+   } else {
+-    globalOrders.unshift(order);
++    list.unshift(order);
+   }
++  persist();
+   return order;
+ }
+ 
+@@ -29,6 +61,6 @@ export function updateOrderStatus(
+   const order = getOrderByNumber(orderNumber);
+   if (!order) return null;
+   Object.assign(order, updates);
++  persist();
+   return order;
+ }
+-
+diff --git a/src/lib/supabase.ts b/src/lib/supabase.ts
+index fd4ef72..6a8332e 100644
+--- a/src/lib/supabase.ts
++++ b/src/lib/supabase.ts
+@@ -5,6 +5,12 @@ const supabaseAnonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "dummyAnonK
+ 
+ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
+ 
++// True only when real Supabase credentials are present in env
++export const isSupabaseConfigured =
++  supabaseUrl.includes("supabase.co") &&
++  !supabaseUrl.includes("your-supabase-project") &&
++  supabaseAnonKey !== "dummyAnonKeyForDev";
++
+ export async function uploadDesignAsset(file: File | Blob, path: string): Promise<string | null> {
+   // If Supabase is configured with real key
+   if (supabaseUrl.includes("supabase.co") && !supabaseUrl.includes("your-supabase-project")) {
+diff --git a/src/lib/useRequireAuth.ts b/src/lib/useRequireAuth.ts
+new file mode 100644
+index 0000000..1fc3e79
+--- /dev/null
++++ b/src/lib/useRequireAuth.ts
+@@ -0,0 +1,30 @@
++"use client";
++
++import { useEffect } from "react";
++import { usePathname, useRouter } from "next/navigation";
++import { useAuthStore } from "@/store/useAuthStore";
++
++/**
++ * Client-side gate: loads the session, and sends signed-out visitors to
++ * /login (returning them to the current page afterwards).
++ * `ready` is true only once a signed-in user is confirmed.
++ */
++export function useRequireAuth() {
++  const router = useRouter();
++  const pathname = usePathname();
++  const { user, initialized, init } = useAuthStore();
++  const isStaff =
++    typeof window !== "undefined" && !!sessionStorage.getItem("adminPassword");
++
++  useEffect(() => {
++    init();
++  }, [init]);
++
++  useEffect(() => {
++    if (initialized && !user && !isStaff) {
++      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
++    }
++  }, [initialized, user, isStaff, pathname, router]);
++
++  return { user, ready: initialized && (!!user || isStaff) };
++}
+diff --git a/src/store/useAuthStore.ts b/src/store/useAuthStore.ts
+new file mode 100644
+index 0000000..5e3251e
+--- /dev/null
++++ b/src/store/useAuthStore.ts
+@@ -0,0 +1,121 @@
++"use client";
++
++import { create } from "zustand";
++import { supabase, isSupabaseConfigured } from "@/lib/supabase";
++
++export interface AuthUser {
++  id: string;
++  email: string;
++  name: string;
++}
++
++const DEV_KEY = "printcraft_dev_user";
++const DEV_TOKEN_PREFIX = "dev.";
++
++interface AuthState {
++  user: AuthUser | null;
++  initialized: boolean;
++  devMode: boolean;
++  init: () => Promise<void>;
++  signIn: (email: string, password: string) => Promise<string | null>;
++  signUp: (
++    name: string,
++    email: string,
++    password: string
++  ) => Promise<{ error?: string; needsConfirmation?: boolean }>;
++  signOut: () => Promise<void>;
++  getToken: () => Promise<string | null>;
++}
++
++function toUser(u: any): AuthUser | null {
++  if (!u?.email) return null;
++  return {
++    id: u.id,
++    email: u.email,
++    name: u.user_metadata?.full_name || u.email.split("@")[0],
++  };
++}
++
++let initStarted = false;
++
++export const useAuthStore = create<AuthState>((set, get) => ({
++  user: null,
++  initialized: false,
++  devMode: !isSupabaseConfigured,
++
++  init: async () => {
++    if (initStarted) return;
++    initStarted = true;
++
++    if (isSupabaseConfigured) {
++      const { data } = await supabase.auth.getSession();
++      set({ user: toUser(data.session?.user), initialized: true });
++      supabase.auth.onAuthStateChange((_event, session) => {
++        set({ user: toUser(session?.user) });
++      });
++      return;
++    }
++
++    // Dev mode: Supabase not configured, session lives in localStorage
++    try {
++      const raw = localStorage.getItem(DEV_KEY);
++      if (raw) {
++        const d = JSON.parse(raw);
++        set({ user: { id: `dev_${d.email}`, email: d.email, name: d.name }, initialized: true });
++        return;
++      }
++    } catch {}
++    set({ initialized: true });
++  },
++
++  signIn: async (email, password) => {
++    if (!isSupabaseConfigured) {
++      const clean = email.trim().toLowerCase();
++      const name = clean.split("@")[0];
++      localStorage.setItem(DEV_KEY, JSON.stringify({ email: clean, name }));
++      set({ user: { id: `dev_${clean}`, email: clean, name } });
++      return null;
++    }
++    const { error } = await supabase.auth.signInWithPassword({ email, password });
++    return error ? error.message : null;
++  },
++
++  signUp: async (name, email, password) => {
++    if (!isSupabaseConfigured) {
++      const err = await get().signIn(email, password);
++      if (!err) {
++        const clean = email.trim().toLowerCase();
++        localStorage.setItem(DEV_KEY, JSON.stringify({ email: clean, name }));
++        set({ user: { id: `dev_${clean}`, email: clean, name } });
++      }
++      return err ? { error: err } : {};
++    }
++    const { data, error } = await supabase.auth.signUp({
++      email,
++      password,
++      options: { data: { full_name: name } },
++    });
++    if (error) return { error: error.message };
++    // No session means Supabase is waiting for email confirmation
++    return data.session ? {} : { needsConfirmation: true };
++  },
++
++  signOut: async () => {
++    if (isSupabaseConfigured) {
++      await supabase.auth.signOut();
++    } else {
++      localStorage.removeItem(DEV_KEY);
++    }
++    set({ user: null });
++  },
++
++  getToken: async () => {
++    if (isSupabaseConfigured) {
++      const { data } = await supabase.auth.getSession();
++      return data.session?.access_token ?? null;
++    }
++    const u = get().user;
++    if (!u) return null;
++    return DEV_TOKEN_PREFIX + btoa(encodeURIComponent(JSON.stringify({ email: u.email, name: u.name })));
++  },
++}));
+-- 
+2.43.0
+
