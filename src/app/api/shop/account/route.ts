@@ -104,7 +104,7 @@ export async function POST(req: Request) {
     }
 
     if (data.action === "cancel_order") {
-      const existing = getOrderByNumber(data.orderNumber);
+      const existing = await getOrderByNumber(data.orderNumber);
       if (!existing) {
         return NextResponse.json({ error: "Order not found" }, { status: 404 });
       }
@@ -114,7 +114,7 @@ export async function POST(req: Request) {
           { status: 400 }
         );
       }
-      const updated = updateOrderStatus(data.orderNumber, { status: "CANCELLED" });
+      const updated = await updateOrderStatus(data.orderNumber, { status: "CANCELLED" });
       return NextResponse.json({ success: true, order: updated });
     }
 
