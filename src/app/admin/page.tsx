@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import {
   Printer,
@@ -33,54 +33,73 @@ export default function AdminDashboardPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Strictly uses vajra_admin_auth in sessionStorage — 100% independent of useAuthStore
-    const authStatus = sessionStorage.getItem("vajra_admin_auth");
-    if (authStatus === "true") {
-      setIsAuthenticated(true);
-      fetchOrders();
-    } else {
-      setIsAuthenticated(false);
-      setLoading(false);
-    }
-  }, []);
-
-  const handleLogin = (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError("");
-
-    const validId = adminIdInput.trim() === "admin" || adminIdInput.trim() === "vajra_admin";
-    const validPass = passwordInput === "vajra2026";
-
-    if (validId && validPass) {
-      // Store strictly under vajra_admin_auth — never touches useAuthStore / customer localStorage
-      sessionStorage.setItem("vajra_admin_auth", "true");
-      setIsAuthenticated(true);
-      setLoading(true);
-      fetchOrders();
-    } else {
-      setAuthError("Invalid credentials. Please verify Staff Admin ID and password.");
-    }
-  };
-
-  const handleLogout = () => {
-    sessionStorage.removeItem("vajra_admin_auth");
-    setIsAuthenticated(false);
-    setAdminIdInput("");
-    setPasswordInput("");
-    setAuthError("");
-  };
-
-  const fetchOrders = () => {
-    fetch("/api/admin/orders")
-      .then((res) => res.json())
-      .then((data) => {
-        if (data.success && data.orders) {
-          setOrders(data.orders);
+  const fetchOrders = useCallback(() => {
+    fetch("/api/admin/orders", { cache: "no-store" })
+      .then(async (res) => {
+        const data = await res.json();
+        if (res.status === 401) {
+          setIsAuthenticated(false);
+          setOrders([]);
+          return;
         }
+        if (data.success && data.orders) setOrders(data.orders);
       })
       .catch((err) => console.error("Error loading admin orders:", err))
       .finally(() => setLoading(false));
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/admin/auth", { cache: "no-store" })
+      .then((res) => res.json())
+      .then((data) => {
+        const authenticated = Boolean(data.authenticated);
+        setIsAuthenticated(authenticated);
+        if (authenticated) fetchOrders();
+        else setLoading(false);
+      })
+      .catch(() => {
+        setIsAuthenticated(false);
+        setLoading(false);
+      });
+  }, [fetchOrders]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const interval = window.setInterval(fetchOrders, 15000);
+    return () => window.clearInterval(interval);
+  }, [isAuthenticated, fetchOrders]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setAuthError("");
+    setLoading(true);
+    try {
+      const res = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ adminId: adminIdInput.trim(), password: passwordInput }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setAuthError(data.error || "Invalid staff credentials.");
+        setLoading(false);
+        return;
+      }
+      setIsAuthenticated(true);
+      fetchOrders();
+    } catch {
+      setAuthError("Unable to sign in. Please try again.");
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/admin/auth", { method: "DELETE" }).catch(() => {});
+    setIsAuthenticated(false);
+    setOrders([]);
+    setAdminIdInput("");
+    setPasswordInput("");
+    setAuthError("");
   };
 
   const showToast = (msg: string) => {

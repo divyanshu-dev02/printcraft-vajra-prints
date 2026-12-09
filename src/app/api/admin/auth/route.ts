@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
 
 function isAdminCredentialsValid(adminId: string, password: string) {
-  const validId = process.env.ADMIN_STAFF_ID;
-  const validPassword = process.env.ADMIN_STAFF_PASSWORD;
+  const isDevelopment = process.env.NODE_ENV !== "production";
+  const validId = process.env.ADMIN_STAFF_ID || (isDevelopment ? "vajra_admin" : "");
+  const validPassword =
+    process.env.ADMIN_STAFF_PASSWORD || (isDevelopment ? "vajra2026" : "");
   return Boolean(validId && validPassword && adminId === validId && password === validPassword);
 }
 
