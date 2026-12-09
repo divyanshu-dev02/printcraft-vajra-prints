@@ -170,7 +170,7 @@ export default function BagDrawer() {
               }`}
             >
               <ShoppingBag size={14} />
-              <span>Bag ({items.reduce((s, i) => s + i.quantity, 0)})</span>
+              <span>Bag ({items.length})</span>
             </button>
             <button
               onClick={() => setActiveTab("WISHLIST")}

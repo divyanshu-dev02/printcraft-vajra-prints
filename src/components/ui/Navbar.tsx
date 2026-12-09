@@ -41,9 +41,7 @@ export default function Navbar() {
     syncToUser(uid);
   }, [currentUser, mounted, syncToUser]);
 
-  const totalItemsCount = mounted
-    ? items.reduce((sum, item) => sum + item.quantity, 0)
-    : 0;
+  const totalItemsCount = mounted ? items.length : 0;
 
   const firstName = currentUser?.fullName?.split(" ")[0] ?? "";
 
