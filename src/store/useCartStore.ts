@@ -65,6 +65,14 @@ export const useCartStore = create<CartStore>()(
       },
 
       addItem: (newItem) => {
+        if (!useAuthStore.getState().currentUser) {
+          if (typeof window !== "undefined") {
+            const redirect = `${window.location.pathname}${window.location.search}`;
+            window.location.assign(`/login?redirect=${encodeURIComponent(redirect)}`);
+          }
+          return;
+        }
+
         const uid = getActiveUserId();
         set((state) => {
           const id = `item_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;

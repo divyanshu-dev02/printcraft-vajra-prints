@@ -53,7 +53,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ received: true, ignored: true });
     }
 
-    const order = getOrderByRazorpayOrderId(razorpayOrderId);
+    const order = await getOrderByRazorpayOrderId(razorpayOrderId);
     if (!order) {
       return NextResponse.json({ received: true, ignored: true });
     }
@@ -76,7 +76,7 @@ export async function POST(req: Request) {
       });
     } else if (eventName === "payment.failed") {
       if (order.paymentStatus !== "CAPTURED" && order.status === "PLACED") {
-        updateOrderStatus(order.orderNumber, {
+        await updateOrderStatus(order.orderNumber, {
           paymentStatus: "FAILED",
           razorpayPaymentId: paymentEntity?.id || order.razorpayPaymentId,
           paymentError:

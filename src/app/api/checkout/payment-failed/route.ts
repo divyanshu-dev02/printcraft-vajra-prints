@@ -34,7 +34,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const existingOrder = getOrderByNumber(orderNumber);
+    const existingOrder = await getOrderByNumber(orderNumber);
     if (!existingOrder) {
       return NextResponse.json({ error: "Order not found." }, { status: 404 });
     }
@@ -75,7 +75,7 @@ export async function POST(req: Request) {
         ? body.razorpayPaymentId.trim()
         : existingOrder.razorpayPaymentId;
 
-    updateOrderStatus(orderNumber, {
+    await updateOrderStatus(orderNumber, {
       paymentStatus: "FAILED",
       razorpayPaymentId,
       paymentError,

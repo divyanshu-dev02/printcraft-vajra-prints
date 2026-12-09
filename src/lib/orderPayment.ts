@@ -1,5 +1,9 @@
 import { OrderRecord } from "./mockData";
-import { getOrderByNumber, updateOrderStatus } from "./orderStore";
+import {
+  finalizeCapturedOrder,
+  getOrderByNumber,
+  updateOrderStatus,
+} from "./orderStore";
 import { sendOrderConfirmationEmail } from "./resend";
 import { createShiprocketShipment } from "./shiprocket";
 
@@ -26,7 +30,7 @@ export interface FinalizeOrderPaymentResult {
 export async function finalizeOrderPayment(
   input: FinalizeOrderPaymentInput
 ): Promise<FinalizeOrderPaymentResult> {
-  const existingOrder = getOrderByNumber(input.orderNumber);
+  const existingOrder = await getOrderByNumber(input.orderNumber);
   if (!existingOrder) {
     return {
       ok: false,
@@ -58,16 +62,13 @@ export async function finalizeOrderPayment(
     };
   }
 
-  const updatedOrder = updateOrderStatus(input.orderNumber, {
-    status: "PAID",
-    proofStatus: existingOrder.proofStatus || "PENDING",
-    paymentStatus: "CAPTURED",
+  const { finalized, order: updatedOrder } = await finalizeCapturedOrder({
+    orderNumber: input.orderNumber,
     paymentMethod: input.paymentMethodLabel || "Razorpay (UPI / Cards)",
     paymentId: input.razorpayPaymentId,
     razorpayOrderId: input.razorpayOrderId,
     razorpayPaymentId: input.razorpayPaymentId,
-    razorpaySignature: input.razorpaySignature || existingOrder.razorpaySignature,
-    paymentError: undefined,
+    razorpaySignature: input.razorpaySignature,
     paidAt: new Date().toISOString(),
   });
 
@@ -76,6 +77,15 @@ export async function finalizeOrderPayment(
       ok: false,
       statusCode: 404,
       error: "Order not found.",
+    };
+  }
+
+  if (!finalized) {
+    return {
+      ok: true,
+      statusCode: 200,
+      alreadyVerified: true,
+      order: updatedOrder,
     };
   }
 
@@ -114,7 +124,7 @@ export async function finalizeOrderPayment(
       });
 
       if (shipmentResult && shipmentResult.awb_code) {
-        updateOrderStatus(input.orderNumber, {
+        await updateOrderStatus(input.orderNumber, {
           trackingNumber: shipmentResult.awb_code,
           courierName: shipmentResult.courier_name,
           trackingUrl: shipmentResult.tracking_url,
@@ -129,6 +139,6 @@ export async function finalizeOrderPayment(
     ok: true,
     statusCode: 200,
     alreadyVerified: false,
-    order: getOrderByNumber(input.orderNumber) || updatedOrder,
+    order: (await getOrderByNumber(input.orderNumber)) || updatedOrder,
   };
 }
